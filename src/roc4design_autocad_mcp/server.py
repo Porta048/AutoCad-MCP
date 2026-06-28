@@ -29,6 +29,7 @@ from mcp.types import (
 from roc4design_autocad_mcp.cad_controller import CADController, _ensure_3d_point
 from roc4design_autocad_mcp.config import load_config
 from roc4design_autocad_mcp.nlp_processor import NLPProcessor
+from roc4design_autocad_mcp.office_layout import OfficeLayoutRequest, plan_office_layout
 from roc4design_autocad_mcp.standards import ROC4T_STANDARD_LAYERS, validate_layer_name
 
 # Configure logging
@@ -726,6 +727,114 @@ class CADService:
             logger.error("Failed to check standards compliance: %s", e)
             return {"success": False, "error": str(e)}
 
+    def plan_office_layout_2d(
+        self,
+        total_area_m2: float,
+        occupancy: int,
+        room_types: list[str] | None = None,
+        project_id: str = "ROC4T-POC",
+        min_room_width_m: float = 2.5,
+        corridor_width_m: float = 1.2,
+        window_wall: str = "unspecified",
+        accessibility: bool = True,
+        scale: str = "1:50",
+    ) -> dict[str, Any]:
+        """Plan a standardized 2D office layout without drawing it."""
+        request = OfficeLayoutRequest(
+            total_area_m2=total_area_m2,
+            occupancy=occupancy,
+            room_types=room_types or ["open_office"],
+            project_id=project_id,
+            min_room_width_m=min_room_width_m,
+            corridor_width_m=corridor_width_m,
+            window_wall=window_wall,  # type: ignore[arg-type]
+            accessibility=accessibility,
+            scale=scale,
+        )
+        return plan_office_layout(request)
+
+    def generate_office_layout_2d(
+        self,
+        total_area_m2: float,
+        occupancy: int,
+        room_types: list[str] | None = None,
+        project_id: str = "ROC4T-POC",
+        min_room_width_m: float = 2.5,
+        corridor_width_m: float = 1.2,
+        window_wall: str = "unspecified",
+        accessibility: bool = True,
+        scale: str = "1:50",
+    ) -> dict[str, Any]:
+        """Generate a standardized 2D office layout in AutoCAD."""
+        plan = self.plan_office_layout_2d(
+            total_area_m2=total_area_m2,
+            occupancy=occupancy,
+            room_types=room_types,
+            project_id=project_id,
+            min_room_width_m=min_room_width_m,
+            corridor_width_m=corridor_width_m,
+            window_wall=window_wall,
+            accessibility=accessibility,
+            scale=scale,
+        )
+        if not plan.get("success"):
+            return plan
+
+        results = []
+        failures = []
+        for operation in plan["operations"]:
+            tool = operation["tool"]
+            if tool == "draw_rectangle":
+                result = self.draw_rectangle(
+                    operation["corner1"],
+                    operation["corner2"],
+                    operation.get("layer"),
+                    operation.get("color"),
+                    operation.get("lineweight"),
+                )
+            elif tool == "draw_line":
+                result = self.draw_line(
+                    operation["start"],
+                    operation["end"],
+                    operation.get("layer"),
+                    operation.get("color"),
+                    operation.get("lineweight"),
+                )
+            elif tool == "draw_text":
+                result = self.draw_text(
+                    operation["position"],
+                    operation["text"],
+                    operation.get("height", 2.5),
+                    operation.get("rotation", 0),
+                    operation.get("layer"),
+                    operation.get("color"),
+                )
+            elif tool == "add_dimension":
+                result = self.add_dimension(
+                    operation["start"],
+                    operation["end"],
+                    operation["text_position"],
+                    operation.get("layer"),
+                    operation.get("color"),
+                )
+            else:
+                result = {"success": False, "error": f"Unsupported layout operation: {tool}"}
+
+            results.append({"operation": operation, "result": result})
+            if not result.get("success"):
+                failures.append({"operation": operation, "result": result})
+                break
+
+        return {
+            "success": not failures,
+            "metadata": plan["metadata"],
+            "rooms": plan["rooms"],
+            "operations_planned": len(plan["operations"]),
+            "operations_executed": len(results),
+            "failures": failures,
+            "results": results,
+        }
+
 
 # Tool definitions
 TOOLS: list[Tool] = [
@@ -1094,6 +1203,112 @@ TOOLS: list[Tool] = [
         },
     ),
     Tool(
+        name="plan_office_layout_2d",
+        description="Plan a standardized Roc4Design 2D office layout and return drawing operations without executing them in AutoCAD",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "total_area_m2": {
+                    "type": "number",
+                    "minimum": 20,
+                    "maximum": 500,
+                    "description": "Requested total office area in square meters",
+                },
+                "occupancy": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "description": "Number of people/workstations",
+                },
+                "room_types": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "open_office",
+                            "meeting_room",
+                            "kitchenette",
+                            "reception",
+                            "storage",
+                            "wc",
+                        ],
+                    },
+                    "default": ["open_office"],
+                    "description": "Requested room types",
+                },
+                "project_id": {
+                    "type": "string",
+                    "default": "ROC4T-POC",
+                    "description": "Project identifier for title metadata",
+                },
+                "min_room_width_m": {
+                    "type": "number",
+                    "default": 2.5,
+                    "description": "Minimum room width in meters",
+                },
+                "corridor_width_m": {
+                    "type": "number",
+                    "default": 1.2,
+                    "description": "Minimum circulation width in meters",
+                },
+                "window_wall": {
+                    "type": "string",
+                    "enum": ["north", "south", "east", "west", "unspecified"],
+                    "default": "unspecified",
+                    "description": "Preferred window wall",
+                },
+                "accessibility": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "Whether accessibility rules apply",
+                },
+                "scale": {
+                    "type": "string",
+                    "default": "1:50",
+                    "description": "Drawing scale label",
+                },
+            },
+            "required": ["total_area_m2", "occupancy"],
+        },
+    ),
+    Tool(
+        name="generate_office_layout_2d",
+        description="Generate a standardized Roc4Design 2D office layout directly in AutoCAD",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "total_area_m2": {"type": "number", "minimum": 20, "maximum": 500},
+                "occupancy": {"type": "integer", "minimum": 1, "maximum": 50},
+                "room_types": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "open_office",
+                            "meeting_room",
+                            "kitchenette",
+                            "reception",
+                            "storage",
+                            "wc",
+                        ],
+                    },
+                    "default": ["open_office"],
+                },
+                "project_id": {"type": "string", "default": "ROC4T-POC"},
+                "min_room_width_m": {"type": "number", "default": 2.5},
+                "corridor_width_m": {"type": "number", "default": 1.2},
+                "window_wall": {
+                    "type": "string",
+                    "enum": ["north", "south", "east", "west", "unspecified"],
+                    "default": "unspecified",
+                },
+                "accessibility": {"type": "boolean", "default": True},
+                "scale": {"type": "string", "default": "1:50"},
+            },
+            "required": ["total_area_m2", "occupancy"],
+        },
+    ),
+    Tool(
         name="validate_layer_name",
         description="Validate a layer name against Roc4Design standards. Checks that the layer uses ROC4T-* naming, such as ROC4T-WALL or ROC4T-FURN.",
         inputSchema={
@@ -1279,6 +1494,30 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
             result = service.save_drawing(arguments["file_path"])
         elif name == "process_command":
             result = service.process_natural_language(arguments["command"])
+        elif name == "plan_office_layout_2d":
+            result = service.plan_office_layout_2d(
+                arguments["total_area_m2"],
+                arguments["occupancy"],
+                arguments.get("room_types"),
+                arguments.get("project_id", "ROC4T-POC"),
+                arguments.get("min_room_width_m", 2.5),
+                arguments.get("corridor_width_m", 1.2),
+                arguments.get("window_wall", "unspecified"),
+                arguments.get("accessibility", True),
+                arguments.get("scale", "1:50"),
+            )
+        elif name == "generate_office_layout_2d":
+            result = service.generate_office_layout_2d(
+                arguments["total_area_m2"],
+                arguments["occupancy"],
+                arguments.get("room_types"),
+                arguments.get("project_id", "ROC4T-POC"),
+                arguments.get("min_room_width_m", 2.5),
+                arguments.get("corridor_width_m", 1.2),
+                arguments.get("window_wall", "unspecified"),
+                arguments.get("accessibility", True),
+                arguments.get("scale", "1:50"),
+            )
         elif name == "validate_layer_name":
             result = service.validate_layer_name(arguments["layer_name"])
         elif name == "list_standard_layers":

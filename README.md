@@ -63,6 +63,8 @@ roc4design-autocad-mcp
 | `add_dimension` | Dimension |
 | `save_drawing` | Save DWG |
 | `process_command` | Natural language command |
+| `plan_office_layout_2d` | Plan a standard office layout without drawing |
+| `generate_office_layout_2d` | Generate a standard office layout in AutoCAD |
 | `validate_layer_name` | Check layer against Roc4Design standards |
 | `list_standard_layers` | List all standard layers |
 | `insert_block` | Insert standard block (valve, diffuser, etc.) |
