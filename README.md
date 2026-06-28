@@ -1,79 +1,124 @@
-# AutoCAD MCP Server <img src="img/claude-logo.png" alt="Claude" width="32">
+# Roc4Design AutoCAD MCP Server
 
-Server MCP per controllare AutoCAD tramite Claude Desktop usando il linguaggio naturale.
+Enterprise-grade MCP server for controlling AutoCAD through Claude Desktop, with **Roc4Design standards compliance** built-in.
 
-<img src="img/schema.png" alt="Schema" width="400">
+> Forked and extended from [Porta048/AutoCad-MCP](https://github.com/Porta048/AutoCad-MCP)
 
-Documentazione in inglese: [readme-eng.md](readme-eng.md)
+## Features
 
-## Requisiti
+- **11 drawing tools** — lines, circles, arcs, ellipses, rectangles, polylines, text, hatch, dimensions
+- **Layer standards enforcement** — mandatory prefixes (`MEP_HVAC_`, `ARCH_`, `STR_`, etc.)
+- **Block library** — insert standard MEP/structural/architectural blocks
+- **Export** — DWG, DXF, PDF, DWF
+- **Standards compliance checker** — audit drawings against Roc4Design rules
+- **Natural language** — English and French command parsing
+- **Multi-CAD support** — AutoCAD, GstarCAD, ZWCAD
 
-- **Windows** (COM interface)
+## Requirements
+
+- **Windows** (COM interface required)
 - **Python 3.10+**
 - **AutoCAD** / GstarCAD / ZWCAD
 
-## Installazione
+## Installation
 
 ```bash
-git clone https://github.com/Porta048/autocad-mcp.git
-cd autocad-mcp
+git clone https://github.com/roc4design/roc4design-autocad-mcp.git
+cd roc4design-autocad-mcp
 pip install -e .
 ```
 
-## Configurazione Claude Desktop
+## Claude Desktop Configuration
 
-Aggiungi in `%APPDATA%\Claude\claude_desktop_config.json`:
+Add to `%APPDATA%\Claude\claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
-    "autocad": {
-      "command": "autocad-mcp"
+    "roc4design-autocad": {
+      "command": "roc4design-autocad-mcp"
     }
   }
 }
 ```
 
-## Avvio
-
-Dopo l'installazione puoi avviare il server con:
+## Usage
 
 ```bash
-autocad-mcp
+roc4design-autocad-mcp
 ```
 
-## Tools
+## Tools (16 total)
 
-| Tool | Descrizione |
+| Tool | Description |
 |------|-------------|
-| `draw_line` | Linea tra due punti |
-| `draw_circle` | Cerchio (centro + raggio) |
-| `draw_arc` | Arco con angoli |
-| `draw_ellipse` | Ellisse |
-| `draw_rectangle` | Rettangolo |
-| `draw_polyline` | Polilinea |
-| `draw_text` | Testo |
+| `draw_line` | Line between two points |
+| `draw_circle` | Circle (center + radius) |
+| `draw_arc` | Arc with angles |
+| `draw_ellipse` | Ellipse |
+| `draw_rectangle` | Rectangle |
+| `draw_polyline` | Polyline |
+| `draw_text` | Text |
 | `draw_hatch` | Pattern fill |
-| `add_dimension` | Quota |
-| `save_drawing` | Salva DWG |
-| `process_command` | Comando naturale |
+| `add_dimension` | Dimension |
+| `save_drawing` | Save DWG |
+| `process_command` | Natural language command |
+| `validate_layer_name` | Check layer against Roc4Design standards |
+| `list_standard_layers` | List all standard layers |
+| `insert_block` | Insert standard block (valve, diffuser, etc.) |
+| `export_drawing` | Export to DWG/DXF/PDF/DWF |
+| `check_standards_compliance` | Audit drawing compliance |
 
-## Esempi
+## Roc4Design Layer Standards
 
+All layers must use a discipline prefix:
+
+| Prefix | Discipline | Example |
+|--------|-----------|---------|
+| `MEP_HVAC_` | Mechanical — HVAC | `MEP_HVAC_SUPPLY` |
+| `MEP_PLUMBING_` | Plumbing | `MEP_PLUMBING_COLD_WATER` |
+| `MEP_ELECTRICAL_` | Electrical | `MEP_ELECTRICAL_POWER` |
+| `MEP_FIRE_` | Fire Protection | `MEP_FIRE_SPRINKLER` |
+| `ARCH_` | Architecture | `ARCH_WALLS` |
+| `STR_` | Structural | `STR_COLUMNS` |
+| `CIV_` | Civil | `CIV_CONTOURS` |
+| `GEN_` | General | `GEN_TITLE_BLOCK` |
+
+## Configuration
+
+Edit `config.json` to customize standards and output:
+
+```json
+{
+  "server": {
+    "name": "Roc4Design AutoCAD MCP Server",
+    "version": "1.0.0"
+  },
+  "cad": {
+    "type": "AUTOCAD",
+    "startup_wait_time": 20,
+    "command_delay": 0.5
+  },
+  "standards": {
+    "enabled": true,
+    "standards_path": "./standards",
+    "block_library_path": "./blocks",
+    "enforce_layer_prefixes": true,
+    "allowed_layer_prefixes": [
+      "MEP_HVAC_", "MEP_PLUMBING_", "MEP_ELECTRICAL_",
+      "MEP_FIRE_", "ARCH_", "STR_", "CIV_", "GEN_", "0"
+    ],
+    "default_text_height": 2.5,
+    "default_dim_style": "Roc4Design_Standard"
+  },
+  "output": {
+    "directory": "./output",
+    "default_filename": "drawing.dwg",
+    "export_formats": ["dwg", "pdf", "dwf", "dxf"]
+  }
+}
 ```
-Disegna un cerchio rosso a (100, 100) con raggio 50
-Crea un rettangolo da (0, 0) a (200, 100)
-Aggiungi testo "Hello" a (50, 50)
-```
 
-## Colori
-
-`1` Rosso | `2` Giallo | `3` Verde | `4` Ciano | `5` Blu | `6` Magenta | `7` Bianco
-
-## Configurazione CAD
-
-In `src/autocad_mcp/config.json` imposta `cad.type`: `AUTOCAD`, `GCAD`, o `ZWCAD`
-
-## Licenza
+## License
 
 MIT

@@ -26,9 +26,10 @@ from mcp.types import (
     Tool,
 )
 
-from autocad_mcp.cad_controller import CADController
-from autocad_mcp.config import load_config
-from autocad_mcp.nlp_processor import NLPProcessor
+from roc4design_autocad_mcp.cad_controller import CADController, _ensure_3d_point
+from roc4design_autocad_mcp.config import load_config
+from roc4design_autocad_mcp.nlp_processor import NLPProcessor
+from roc4design_autocad_mcp.standards import ROC4T_STANDARD_LAYERS, validate_layer_name
 
 # Configure logging
 logging.basicConfig(
@@ -36,7 +37,7 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stderr),
-        logging.FileHandler("autocad_mcp.log", encoding="utf-8"),
+        logging.FileHandler("roc4design_autocad_mcp.log", encoding="utf-8"),
     ],
 )
 logger = logging.getLogger(__name__)
@@ -499,6 +500,232 @@ class CADService:
             color=params.get("color"),
         )
 
+    def _validate_layer_name(self, layer_name: str) -> dict[str, Any]:
+        """Validate a layer name against Roc4Design standards."""
+        return validate_layer_name(
+            layer_name,
+            self.config.standards.allowed_layer_prefixes,
+            self.config.standards.enforce_layer_prefixes,
+        )
+
+    def validate_layer_name(self, layer_name: str) -> dict[str, Any]:
+        """Validate a layer name against Roc4Design standards."""
+        return self._validate_layer_name(layer_name)
+
+    def list_standard_layers(self) -> dict[str, Any]:
+        """List all Roc4Design standard layers with their colors."""
+        return {
+            "success": True,
+            "layers": ROC4T_STANDARD_LAYERS,
+            "count": len(ROC4T_STANDARD_LAYERS),
+            "prefixes": self.config.standards.allowed_layer_prefixes,
+        }
+
+    def insert_block(self, block_name: str, position: list[float], scale: float = 1.0, rotation: float = 0.0, layer: str | None = None) -> dict[str, Any]:
+        """Insert a block from the Roc4Design block library."""
+        if len(position) < 2:
+            return {"success": False, "error": "Position must have at least 2 coordinates"}
+
+        if not self.ensure_initialized():
+            return {"success": False, "error": "CAD not initialized"}
+
+        # Validate layer if provided
+        if layer:
+            validation = self._validate_layer_name(layer)
+            if not validation["valid"]:
+                return validation
+
+        try:
+            import math
+
+            # Check if block exists in drawing
+            doc = self.controller.doc
+            model_space = self.controller.model_space
+            if doc is None or model_space is None:
+                return {"success": False, "error": "CAD not initialized"}
+
+            blocks = doc.Blocks
+            block_ref = None
+            for i in range(blocks.Count):
+                if blocks.Item(i).Name.upper() == block_name.upper():
+                    block_ref = blocks.Item(i)
+                    break
+
+            if not block_ref:
+                # Try to load from block library path
+                lib_path = Path(self.config.standards.block_library_path) / f"{block_name}.dwg"
+                if lib_path.exists():
+                    # Insert block from external file using WBLOCK/INSERT
+                    doc.SendCommand(f"-INSERT {lib_path} {position[0]},{position[1]} {scale} {rotation} \n")
+                    return {
+                        "success": True,
+                        "type": "block_insert",
+                        "block_name": block_name,
+                        "position": position,
+                        "scale": scale,
+                        "rotation": rotation,
+                        "source": str(lib_path),
+                    }
+                else:
+                    return {
+                        "success": False,
+                        "error": f"Block '{block_name}' not found in drawing or library",
+                        "library_path": str(lib_path),
+                    }
+
+            # Insert block using COM
+            position_3d = _ensure_3d_point(tuple(position))
+            import win32com.client
+            import pythoncom
+            position_var = win32com.client.VARIANT(
+                pythoncom.VT_ARRAY | pythoncom.VT_R8,
+                list(position_3d)
+            )
+            insert = model_space.InsertBlock(position_var, block_name, scale, scale, scale, math.radians(rotation))
+            if layer:
+                insert.Layer = layer
+            self.controller.refresh_view()
+            return {
+                "success": True,
+                "type": "block_insert",
+                "block_name": block_name,
+                "position": position_3d,
+                "scale": scale,
+                "rotation": rotation,
+            }
+        except Exception as e:
+            logger.error("Failed to insert block: %s", e)
+            return {"success": False, "error": str(e)}
+
+    def export_drawing(self, file_path: str, format: str = "dwg") -> dict[str, Any]:
+        """Export the drawing to a specified format."""
+        if not file_path:
+            return {"success": False, "error": "File path cannot be empty"}
+
+        if not self.ensure_initialized():
+            return {"success": False, "error": "CAD not initialized"}
+
+        format = format.upper()
+        allowed = [f.upper() for f in self.config.output.export_formats]
+        if format not in allowed:
+            return {"success": False, "error": f"Format '{format}' not allowed. Allowed: {allowed}"}
+
+        try:
+            from pathlib import Path
+            path = Path(file_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+
+            if format == "DWG":
+                self.controller.doc.SaveAs(str(path.absolute()))
+                return {"success": True, "format": "DWG", "file_path": str(path.absolute())}
+            elif format == "DXF":
+                self.controller.doc.SaveAs(str(path.absolute()), 12)  # 12 = DXF format
+                return {"success": True, "format": "DXF", "file_path": str(path.absolute())}
+            elif format == "PDF":
+                # Use AutoCAD plot to PDF
+                layout = self.controller.doc.ActiveLayout
+                old_plotter = layout.ConfigName
+                layout.ConfigName = "DWG To PDF.pc3"
+                layout.PlotWithLineweights = True
+                layout.PlotViewportBorders = False
+                self.controller.doc.Plot.PlotToFile(str(path.absolute()), "DWG To PDF.pc3")
+                layout.ConfigName = old_plotter
+                return {"success": True, "format": "PDF", "file_path": str(path.absolute())}
+            elif format == "DWF":
+                layout = self.controller.doc.ActiveLayout
+                old_plotter = layout.ConfigName
+                layout.ConfigName = "DWFx ePlot (XPS compatible).pc3"
+                self.controller.doc.Plot.PlotToFile(str(path.absolute()), "DWFx ePlot (XPS compatible).pc3")
+                layout.ConfigName = old_plotter
+                return {"success": True, "format": "DWF", "file_path": str(path.absolute())}
+            else:
+                return {"success": False, "error": f"Export format '{format}' not yet implemented"}
+        except Exception as e:
+            logger.error("Failed to export drawing: %s", e)
+            return {"success": False, "error": str(e)}
+
+    def check_standards_compliance(self) -> dict[str, Any]:
+        """Check the current drawing for Roc4Design standards compliance."""
+        if not self.ensure_initialized():
+            return {"success": False, "error": "CAD not initialized"}
+
+        issues = []
+        warnings_list = []
+
+        try:
+            # Check layers
+            doc = self.controller.doc
+            if doc is None:
+                return {"success": False, "error": "CAD not initialized"}
+
+            layers = doc.Layers
+            for i in range(layers.Count):
+                layer = layers.Item(i)
+                layer_name = layer.Name
+                layer_color = layer.Color
+
+                # Skip system layers
+                if layer_name.upper() in ("DEFPOINTS",):
+                    continue
+
+                # Check layer prefix
+                if self.config.standards.enforce_layer_prefixes:
+                    validation = self._validate_layer_name(layer_name)
+                    if not validation.get("valid", True):
+                        issues.append({
+                            "type": "layer_prefix",
+                            "severity": "error",
+                            "layer": layer_name,
+                            "message": validation.get("error", "Invalid layer name"),
+                        })
+
+                # Check for empty layers
+                # Note: This is expensive, so we skip for now
+                # Could be added later with entity iteration
+
+            # Check text styles
+            text_styles = doc.TextStyles
+            style_names = [text_styles.Item(i).Name for i in range(text_styles.Count)]
+            required_styles = ["Roc4Design_Standard", "Roc4Design_Title", "Roc4Design_Label", "Roc4Design_Dim", "Roc4Design_Note"]
+            for style in required_styles:
+                if style not in style_names:
+                    warnings_list.append({
+                        "type": "missing_text_style",
+                        "severity": "warning",
+                        "message": f"Required text style '{style}' not found",
+                    })
+
+            # Check dimension styles
+            dim_styles = doc.DimStyles
+            dim_style_names = [dim_styles.Item(i).Name for i in range(dim_styles.Count)]
+            if self.config.standards.default_dim_style not in dim_style_names:
+                warnings_list.append({
+                    "type": "missing_dim_style",
+                    "severity": "warning",
+                    "message": f"Required dimension style '{self.config.standards.default_dim_style}' not found",
+                })
+
+            total_issues = len(issues)
+            total_warnings = len(warnings_list)
+            compliant = total_issues == 0
+
+            return {
+                "success": True,
+                "compliant": compliant,
+                "issues": issues,
+                "warnings": warnings_list,
+                "summary": {
+                    "errors": total_issues,
+                    "warnings": total_warnings,
+                    "total_layers": layers.Count,
+                    "text_styles": style_names,
+                    "dim_styles": dim_style_names,
+                },
+            }
+        except Exception as e:
+            logger.error("Failed to check standards compliance: %s", e)
+            return {"success": False, "error": str(e)}
+
 
 # Tool definitions
 TOOLS: list[Tool] = [
@@ -866,6 +1093,91 @@ TOOLS: list[Tool] = [
             "required": ["command"],
         },
     ),
+    Tool(
+        name="validate_layer_name",
+        description="Validate a layer name against Roc4Design standards. Checks that the layer uses ROC4T-* naming, such as ROC4T-WALL or ROC4T-FURN.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "layer_name": {
+                    "type": "string",
+                    "description": "Layer name to validate",
+                },
+            },
+            "required": ["layer_name"],
+        },
+    ),
+    Tool(
+        name="list_standard_layers",
+        description="List all Roc4Design standard layers with their assigned colors and descriptions",
+        inputSchema={
+            "type": "object",
+            "properties": {},
+        },
+    ),
+    Tool(
+        name="insert_block",
+        description="Insert a standard Roc4Design office layout block at a specified position",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "block_name": {
+                    "type": "string",
+                    "description": "Block name (e.g., ROC4T-WKSTN-01, ROC4T-MEET-TBL-01, ROC4T-DOOR-SW-01)",
+                },
+                "position": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 2,
+                    "maxItems": 3,
+                    "description": "Insertion point [x, y] or [x, y, z]",
+                },
+                "scale": {
+                    "type": "number",
+                    "default": 1.0,
+                    "description": "Scale factor (optional)",
+                },
+                "rotation": {
+                    "type": "number",
+                    "default": 0.0,
+                    "description": "Rotation angle in degrees (optional)",
+                },
+                "layer": {
+                    "type": "string",
+                    "description": "Layer name (optional, must be standards-compliant)",
+                },
+            },
+            "required": ["block_name", "position"],
+        },
+    ),
+    Tool(
+        name="export_drawing",
+        description="Export the current drawing to DWG, DXF, PDF, or DWF format",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Full output file path (e.g., C:/output/drawing.pdf)",
+                },
+                "format": {
+                    "type": "string",
+                    "enum": ["dwg", "dxf", "pdf", "dwf"],
+                    "default": "dwg",
+                    "description": "Export format",
+                },
+            },
+            "required": ["file_path"],
+        },
+    ),
+    Tool(
+        name="check_standards_compliance",
+        description="Audit the current drawing for Roc4Design standards compliance (layer names, text styles, dimension styles)",
+        inputSchema={
+            "type": "object",
+            "properties": {},
+        },
+    ),
 ]
 
 
@@ -967,6 +1279,25 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
             result = service.save_drawing(arguments["file_path"])
         elif name == "process_command":
             result = service.process_natural_language(arguments["command"])
+        elif name == "validate_layer_name":
+            result = service.validate_layer_name(arguments["layer_name"])
+        elif name == "list_standard_layers":
+            result = service.list_standard_layers()
+        elif name == "insert_block":
+            result = service.insert_block(
+                arguments["block_name"],
+                arguments["position"],
+                arguments.get("scale", 1.0),
+                arguments.get("rotation", 0.0),
+                arguments.get("layer"),
+            )
+        elif name == "export_drawing":
+            result = service.export_drawing(
+                arguments["file_path"],
+                arguments.get("format", "dwg"),
+            )
+        elif name == "check_standards_compliance":
+            result = service.check_standards_compliance()
         else:
             result = {"success": False, "error": f"Unknown tool: {name}"}
 
@@ -979,7 +1310,7 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
 
 def create_server() -> Server:
     """Create and configure the MCP server."""
-    server = Server("autocad-mcp")
+    server = Server("roc4design-autocad-mcp")
 
     @server.list_resources()
     async def list_resources() -> list[Resource]:
@@ -1042,15 +1373,34 @@ def create_server() -> Server:
                         role="user",
                         content=TextContent(
                             type="text",
-                            text=f"""You are an AutoCAD assistant that helps users create CAD drawings through natural language commands.
+                            text=f"""You are a Roc4Design AutoCAD assistant that helps users create CAD drawings through natural language commands, with strict adherence to Roc4Design standards.
 
 You can:
 - Draw basic shapes: lines, circles, arcs, ellipses, rectangles, polylines
 - Add text and dimensions
 - Create hatch patterns for fills
-- Save drawings to DWG files
+- Insert standard office layout blocks (workstations, meeting tables, chairs, doors, windows)
+- Save and export drawings to DWG, DXF, PDF, or DWF
+- Validate layer names against Roc4Design standards
+- Check drawing compliance with Roc4Design standards
 
-When the user describes what they want to draw, use the appropriate tools to create the entities in AutoCAD.
+Roc4Design Layer Standards (MANDATORY):
+All production layers must use the ROC4T-* standard names from Use Case 1:
+- ROC4T-WALL for all walls
+- ROC4T-WALL-EXT for external walls
+- ROC4T-PARTITION for internal partitions
+- ROC4T-DOOR for door swings and frames
+- ROC4T-WINDOW for windows
+- ROC4T-FURN for furniture blocks
+- ROC4T-DIMS for dimensions
+- ROC4T-TEXT for labels and notes
+- ROC4T-HATCH for floor material hatches
+- ROC4T-TITLE for title block content
+
+When the user describes what they want to draw, ALWAYS use the appropriate ROC4T layer. For example:
+- "draw a wall" -> use layer ROC4T-WALL
+- "draw a workstation" -> use layer ROC4T-FURN
+- "add dimensions" -> use layer ROC4T-DIMS
 
 Coordinate system:
 - Use (x, y) or (x, y, z) coordinates
@@ -1058,7 +1408,7 @@ Coordinate system:
 - Angles are in degrees, counter-clockwise from positive X axis
 
 Colors (0-255 index):
-- 1: Red, 2: Yellow, 3: Green, 4: Cyan, 5: Blue, 6: Magenta, 7: White
+- 1: Red, 2: Yellow, 3: Green, 4: Cyan, 5: Blue, 6: Magenta, 7: White/Black, 8: Gray
 
 {f'Current task: {task}' if task else 'Waiting for drawing instructions...'}""",
                         ),

@@ -31,11 +31,30 @@ class CADConfig:
 
 
 @dataclass
+class StandardsConfig:
+    """Roc4Design standards configuration."""
+
+    enabled: bool = True
+    standards_path: str = "./standards"
+    block_library_path: str = "./blocks"
+    enforce_layer_prefixes: bool = True
+    allowed_layer_prefixes: list[str] = field(
+        default_factory=lambda: [
+            "ROC4T-",
+            "0",
+        ]
+    )
+    default_text_height: float = 2.5
+    default_dim_style: str = "Roc4Design_Standard"
+
+
+@dataclass
 class OutputConfig:
     """Output file configuration."""
 
     directory: str = "./output"
     default_filename: str = "drawing.dwg"
+    export_formats: list[str] = field(default_factory=lambda: ["dwg", "pdf", "dwf", "dxf"])
 
 
 @dataclass
@@ -44,6 +63,7 @@ class Config:
 
     server: ServerConfig = field(default_factory=ServerConfig)
     cad: CADConfig = field(default_factory=CADConfig)
+    standards: StandardsConfig = field(default_factory=StandardsConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
 
     @classmethod
@@ -51,11 +71,12 @@ class Config:
         """Create Config from dictionary."""
         server_data = data.get("server", {})
         cad_data = data.get("cad", {})
+        standards_data = data.get("standards", {})
         output_data = data.get("output", {})
 
         return cls(
             server=ServerConfig(
-                name=server_data.get("name", "AutoCAD MCP Server"),
+                name=server_data.get("name", "Roc4Design AutoCAD MCP Server"),
                 version=server_data.get("version", "1.0.0"),
             ),
             cad=CADConfig(
@@ -63,9 +84,25 @@ class Config:
                 startup_wait_time=cad_data.get("startup_wait_time", 20),
                 command_delay=cad_data.get("command_delay", 0.5),
             ),
+            standards=StandardsConfig(
+                enabled=standards_data.get("enabled", True),
+                standards_path=standards_data.get("standards_path", "./standards"),
+                block_library_path=standards_data.get("block_library_path", "./blocks"),
+                enforce_layer_prefixes=standards_data.get("enforce_layer_prefixes", True),
+                allowed_layer_prefixes=standards_data.get(
+                    "allowed_layer_prefixes",
+                    [
+                        "ROC4T-",
+                        "0",
+                    ],
+                ),
+                default_text_height=standards_data.get("default_text_height", 2.5),
+                default_dim_style=standards_data.get("default_dim_style", "Roc4Design_Standard"),
+            ),
             output=OutputConfig(
                 directory=output_data.get("directory", "./output"),
                 default_filename=output_data.get("default_filename", "drawing.dwg"),
+                export_formats=output_data.get("export_formats", ["dwg", "pdf", "dwf", "dxf"]),
             ),
         )
 

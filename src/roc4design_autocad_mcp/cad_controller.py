@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from autocad_mcp.config import CADConfig
+    from roc4design_autocad_mcp.config import CADConfig
 
 logger = logging.getLogger(__name__)
 

@@ -3,16 +3,16 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "autocad-mcp"
+name = "roc4design-autocad-mcp"
 version = "1.0.0"
-description = "MCP Server for AutoCAD - Control CAD software via Claude Desktop"
+description = "Roc4Design MCP Server for AutoCAD — Enterprise CAD automation with standards compliance"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [
-    { name = "AutoCAD MCP Team" }
+    { name = "Roc4Design Engineering Team" }
 ]
-keywords = ["mcp", "autocad", "cad", "claude", "ai"]
+keywords = ["mcp", "autocad", "cad", "claude", "ai", "roc4design", "mep", "bim"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -39,10 +39,10 @@ dev = [
 ]
 
 [project.scripts]
-autocad-mcp = "autocad_mcp.server:main"
+roc4design-autocad-mcp = "roc4design_autocad_mcp.server:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/autocad_mcp"]
+packages = ["src/roc4design_autocad_mcp"]
 
 [tool.hatch.build.targets.sdist]
 include = [
