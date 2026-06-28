@@ -28,6 +28,7 @@ from mcp.types import (
 
 from roc4design_autocad_mcp.cad_controller import CADController, _ensure_3d_point
 from roc4design_autocad_mcp.config import load_config
+from roc4design_autocad_mcp.kitchen_layout import KitchenLayoutRequest, plan_kitchen_layout
 from roc4design_autocad_mcp.nlp_processor import NLPProcessor
 from roc4design_autocad_mcp.office_layout import OfficeLayoutRequest, plan_office_layout
 from roc4design_autocad_mcp.standards import ROC4T_STANDARD_LAYERS, validate_layer_name
@@ -835,6 +836,133 @@ class CADService:
             "results": results,
         }
 
+    def _execute_layout_operations(self, operations: list[dict[str, Any]]) -> dict[str, Any]:
+        """Execute planner operations using existing CAD drawing methods."""
+        results = []
+        failures = []
+        for operation in operations:
+            tool = operation["tool"]
+            if tool == "draw_rectangle":
+                result = self.draw_rectangle(
+                    operation["corner1"],
+                    operation["corner2"],
+                    operation.get("layer"),
+                    operation.get("color"),
+                    operation.get("lineweight"),
+                )
+            elif tool == "draw_line":
+                result = self.draw_line(
+                    operation["start"],
+                    operation["end"],
+                    operation.get("layer"),
+                    operation.get("color"),
+                    operation.get("lineweight"),
+                )
+            elif tool == "draw_text":
+                result = self.draw_text(
+                    operation["position"],
+                    operation["text"],
+                    operation.get("height", 2.5),
+                    operation.get("rotation", 0),
+                    operation.get("layer"),
+                    operation.get("color"),
+                )
+            elif tool == "add_dimension":
+                result = self.add_dimension(
+                    operation["start"],
+                    operation["end"],
+                    operation["text_position"],
+                    operation.get("layer"),
+                    operation.get("color"),
+                )
+            else:
+                result = {"success": False, "error": f"Unsupported layout operation: {tool}"}
+
+            results.append({"operation": operation, "result": result})
+            if not result.get("success"):
+                failures.append({"operation": operation, "result": result})
+                break
+
+        return {
+            "success": not failures,
+            "operations_planned": len(operations),
+            "operations_executed": len(results),
+            "failures": failures,
+            "results": results,
+        }
+
+    def plan_kitchen_layout_2d(
+        self,
+        room_length_m: float,
+        room_width_m: float,
+        aisle_width_m: float = 1.2,
+        left_run_depth_m: float = 0.8,
+        right_run_depth_m: float = 0.75,
+        project_id: str = "ROC4T-KITCHEN-001",
+        has_extraction_hood: bool = True,
+        floor_drains: int = 2,
+        ceiling_grid: bool = True,
+        photo_markers: int = 2,
+        scale: str = "1:50",
+    ) -> dict[str, Any]:
+        """Plan a commercial kitchen existing-condition layout without drawing it."""
+        request = KitchenLayoutRequest(
+            room_length_m=room_length_m,
+            room_width_m=room_width_m,
+            aisle_width_m=aisle_width_m,
+            left_run_depth_m=left_run_depth_m,
+            right_run_depth_m=right_run_depth_m,
+            project_id=project_id,
+            has_extraction_hood=has_extraction_hood,
+            floor_drains=floor_drains,
+            ceiling_grid=ceiling_grid,
+            photo_markers=photo_markers,
+            scale=scale,
+        )
+        return plan_kitchen_layout(request)
+
+    def generate_kitchen_layout_2d(
+        self,
+        room_length_m: float,
+        room_width_m: float,
+        aisle_width_m: float = 1.2,
+        left_run_depth_m: float = 0.8,
+        right_run_depth_m: float = 0.75,
+        project_id: str = "ROC4T-KITCHEN-001",
+        has_extraction_hood: bool = True,
+        floor_drains: int = 2,
+        ceiling_grid: bool = True,
+        photo_markers: int = 2,
+        scale: str = "1:50",
+    ) -> dict[str, Any]:
+        """Generate a commercial kitchen existing-condition layout in AutoCAD."""
+        plan = self.plan_kitchen_layout_2d(
+            room_length_m=room_length_m,
+            room_width_m=room_width_m,
+            aisle_width_m=aisle_width_m,
+            left_run_depth_m=left_run_depth_m,
+            right_run_depth_m=right_run_depth_m,
+            project_id=project_id,
+            has_extraction_hood=has_extraction_hood,
+            floor_drains=floor_drains,
+            ceiling_grid=ceiling_grid,
+            photo_markers=photo_markers,
+            scale=scale,
+        )
+        if not plan.get("success"):
+            return plan
+
+        execution = self._execute_layout_operations(plan["operations"])
+        return {
+            "success": execution["success"],
+            "metadata": plan["metadata"],
+            "zones": plan["zones"],
+            "operations_planned": execution["operations_planned"],
+            "operations_executed": execution["operations_executed"],
+            "failures": execution["failures"],
+            "results": execution["results"],
+        }
+
 
 # Tool definitions
 TOOLS: list[Tool] = [
@@ -1309,6 +1437,48 @@ TOOLS: list[Tool] = [
         },
     ),
     Tool(
+        name="plan_kitchen_layout_2d",
+        description="Plan a measured-input commercial kitchen existing-condition layout without executing it in AutoCAD",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "room_length_m": {"type": "number", "minimum": 2.0},
+                "room_width_m": {"type": "number", "minimum": 2.0},
+                "aisle_width_m": {"type": "number", "default": 1.2, "minimum": 0.9},
+                "left_run_depth_m": {"type": "number", "default": 0.8, "minimum": 0},
+                "right_run_depth_m": {"type": "number", "default": 0.75, "minimum": 0},
+                "project_id": {"type": "string", "default": "ROC4T-KITCHEN-001"},
+                "has_extraction_hood": {"type": "boolean", "default": True},
+                "floor_drains": {"type": "integer", "default": 2, "minimum": 0},
+                "ceiling_grid": {"type": "boolean", "default": True},
+                "photo_markers": {"type": "integer", "default": 2, "minimum": 0},
+                "scale": {"type": "string", "default": "1:50"},
+            },
+            "required": ["room_length_m", "room_width_m"],
+        },
+    ),
+    Tool(
+        name="generate_kitchen_layout_2d",
+        description="Generate a measured-input commercial kitchen existing-condition layout directly in AutoCAD",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "room_length_m": {"type": "number", "minimum": 2.0},
+                "room_width_m": {"type": "number", "minimum": 2.0},
+                "aisle_width_m": {"type": "number", "default": 1.2, "minimum": 0.9},
+                "left_run_depth_m": {"type": "number", "default": 0.8, "minimum": 0},
+                "right_run_depth_m": {"type": "number", "default": 0.75, "minimum": 0},
+                "project_id": {"type": "string", "default": "ROC4T-KITCHEN-001"},
+                "has_extraction_hood": {"type": "boolean", "default": True},
+                "floor_drains": {"type": "integer", "default": 2, "minimum": 0},
+                "ceiling_grid": {"type": "boolean", "default": True},
+                "photo_markers": {"type": "integer", "default": 2, "minimum": 0},
+                "scale": {"type": "string", "default": "1:50"},
+            },
+            "required": ["room_length_m", "room_width_m"],
+        },
+    ),
+    Tool(
         name="validate_layer_name",
         description="Validate a layer name against Roc4Design standards. Checks that the layer uses ROC4T-* naming, such as ROC4T-WALL or ROC4T-FURN.",
         inputSchema={
@@ -1516,6 +1686,34 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
                 arguments.get("corridor_width_m", 1.2),
                 arguments.get("window_wall", "unspecified"),
                 arguments.get("accessibility", True),
+                arguments.get("scale", "1:50"),
+            )
+        elif name == "plan_kitchen_layout_2d":
+            result = service.plan_kitchen_layout_2d(
+                arguments["room_length_m"],
+                arguments["room_width_m"],
+                arguments.get("aisle_width_m", 1.2),
+                arguments.get("left_run_depth_m", 0.8),
+                arguments.get("right_run_depth_m", 0.75),
+                arguments.get("project_id", "ROC4T-KITCHEN-001"),
+                arguments.get("has_extraction_hood", True),
+                arguments.get("floor_drains", 2),
+                arguments.get("ceiling_grid", True),
+                arguments.get("photo_markers", 2),
+                arguments.get("scale", "1:50"),
+            )
+        elif name == "generate_kitchen_layout_2d":
+            result = service.generate_kitchen_layout_2d(
+                arguments["room_length_m"],
+                arguments["room_width_m"],
+                arguments.get("aisle_width_m", 1.2),
+                arguments.get("left_run_depth_m", 0.8),
+                arguments.get("right_run_depth_m", 0.75),
+                arguments.get("project_id", "ROC4T-KITCHEN-001"),
+                arguments.get("has_extraction_hood", True),
+                arguments.get("floor_drains", 2),
+                arguments.get("ceiling_grid", True),
+                arguments.get("photo_markers", 2),
                 arguments.get("scale", "1:50"),
             )
         elif name == "validate_layer_name":

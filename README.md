@@ -65,6 +65,8 @@ roc4design-autocad-mcp
 | `process_command` | Natural language command |
 | `plan_office_layout_2d` | Plan a standard office layout without drawing |
 | `generate_office_layout_2d` | Generate a standard office layout in AutoCAD |
+| `plan_kitchen_layout_2d` | Plan a measured commercial kitchen survey layout without drawing |
+| `generate_kitchen_layout_2d` | Generate a measured commercial kitchen survey layout in AutoCAD |
 | `validate_layer_name` | Check layer against Roc4Design standards |
 | `list_standard_layers` | List all standard layers |
 | `insert_block` | Insert standard block (valve, diffuser, etc.) |
