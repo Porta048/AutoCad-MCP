@@ -28,7 +28,11 @@ from mcp.types import (
 
 from roc4design_autocad_mcp.cad_controller import CADController, _ensure_3d_point
 from roc4design_autocad_mcp.config import load_config
-from roc4design_autocad_mcp.kitchen_layout import KitchenLayoutRequest, plan_kitchen_layout
+from roc4design_autocad_mcp.kitchen_layout import (
+    KitchenLayoutRequest,
+    high_end_kitchen_default_request,
+    plan_kitchen_layout,
+)
 from roc4design_autocad_mcp.nlp_processor import NLPProcessor
 from roc4design_autocad_mcp.office_layout import OfficeLayoutRequest, plan_office_layout
 from roc4design_autocad_mcp.standards import ROC4T_STANDARD_LAYERS, validate_layer_name
@@ -898,6 +902,11 @@ class CADService:
         aisle_width_m: float = 1.2,
         left_run_depth_m: float = 0.8,
         right_run_depth_m: float = 0.75,
+        counter_height_m: float = 0.91,
+        counter_depth_m: float = 0.76,
+        hood_length_m: float = 4.57,
+        hood_depth_m: float = 1.22,
+        floor_tile_size_m: float = 0.305,
         project_id: str = "ROC4T-KITCHEN-001",
         has_extraction_hood: bool = True,
         floor_drains: int = 2,
@@ -912,6 +921,11 @@ class CADService:
             aisle_width_m=aisle_width_m,
             left_run_depth_m=left_run_depth_m,
             right_run_depth_m=right_run_depth_m,
+            counter_height_m=counter_height_m,
+            counter_depth_m=counter_depth_m,
+            hood_length_m=hood_length_m,
+            hood_depth_m=hood_depth_m,
+            floor_tile_size_m=floor_tile_size_m,
             project_id=project_id,
             has_extraction_hood=has_extraction_hood,
             floor_drains=floor_drains,
@@ -928,6 +942,11 @@ class CADService:
         aisle_width_m: float = 1.2,
         left_run_depth_m: float = 0.8,
         right_run_depth_m: float = 0.75,
+        counter_height_m: float = 0.91,
+        counter_depth_m: float = 0.76,
+        hood_length_m: float = 4.57,
+        hood_depth_m: float = 1.22,
+        floor_tile_size_m: float = 0.305,
         project_id: str = "ROC4T-KITCHEN-001",
         has_extraction_hood: bool = True,
         floor_drains: int = 2,
@@ -942,6 +961,11 @@ class CADService:
             aisle_width_m=aisle_width_m,
             left_run_depth_m=left_run_depth_m,
             right_run_depth_m=right_run_depth_m,
+            counter_height_m=counter_height_m,
+            counter_depth_m=counter_depth_m,
+            hood_length_m=hood_length_m,
+            hood_depth_m=hood_depth_m,
+            floor_tile_size_m=floor_tile_size_m,
             project_id=project_id,
             has_extraction_hood=has_extraction_hood,
             floor_drains=floor_drains,
@@ -962,6 +986,10 @@ class CADService:
             "failures": execution["failures"],
             "results": execution["results"],
         }
+
+    def plan_high_end_kitchen_2d(self, project_id: str = "ROC4T-KITCHEN-HIGH-END-001") -> dict[str, Any]:
+        """Plan the high-end 35ft x 45ft commercial kitchen brief."""
+        return plan_kitchen_layout(high_end_kitchen_default_request(project_id))
 
 
 # Tool definitions
@@ -1447,6 +1475,11 @@ TOOLS: list[Tool] = [
                 "aisle_width_m": {"type": "number", "default": 1.2, "minimum": 0.9},
                 "left_run_depth_m": {"type": "number", "default": 0.8, "minimum": 0},
                 "right_run_depth_m": {"type": "number", "default": 0.75, "minimum": 0},
+                "counter_height_m": {"type": "number", "default": 0.91, "minimum": 0},
+                "counter_depth_m": {"type": "number", "default": 0.76, "minimum": 0},
+                "hood_length_m": {"type": "number", "default": 4.57, "minimum": 0},
+                "hood_depth_m": {"type": "number", "default": 1.22, "minimum": 0},
+                "floor_tile_size_m": {"type": "number", "default": 0.305, "minimum": 0},
                 "project_id": {"type": "string", "default": "ROC4T-KITCHEN-001"},
                 "has_extraction_hood": {"type": "boolean", "default": True},
                 "floor_drains": {"type": "integer", "default": 2, "minimum": 0},
@@ -1468,6 +1501,11 @@ TOOLS: list[Tool] = [
                 "aisle_width_m": {"type": "number", "default": 1.2, "minimum": 0.9},
                 "left_run_depth_m": {"type": "number", "default": 0.8, "minimum": 0},
                 "right_run_depth_m": {"type": "number", "default": 0.75, "minimum": 0},
+                "counter_height_m": {"type": "number", "default": 0.91, "minimum": 0},
+                "counter_depth_m": {"type": "number", "default": 0.76, "minimum": 0},
+                "hood_length_m": {"type": "number", "default": 4.57, "minimum": 0},
+                "hood_depth_m": {"type": "number", "default": 1.22, "minimum": 0},
+                "floor_tile_size_m": {"type": "number", "default": 0.305, "minimum": 0},
                 "project_id": {"type": "string", "default": "ROC4T-KITCHEN-001"},
                 "has_extraction_hood": {"type": "boolean", "default": True},
                 "floor_drains": {"type": "integer", "default": 2, "minimum": 0},
@@ -1476,6 +1514,20 @@ TOOLS: list[Tool] = [
                 "scale": {"type": "string", "default": "1:50"},
             },
             "required": ["room_length_m", "room_width_m"],
+        },
+    ),
+    Tool(
+        name="plan_high_end_kitchen_2d",
+        description="Plan the high-end 35ft x 45ft commercial kitchen brief with stainless equipment, prep islands, warewashing, storage, and 3D review metadata",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": {
+                    "type": "string",
+                    "default": "ROC4T-KITCHEN-HIGH-END-001",
+                    "description": "Project identifier for the generated plan",
+                },
+            },
         },
     ),
     Tool(
@@ -1695,6 +1747,11 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
                 arguments.get("aisle_width_m", 1.2),
                 arguments.get("left_run_depth_m", 0.8),
                 arguments.get("right_run_depth_m", 0.75),
+                arguments.get("counter_height_m", 0.91),
+                arguments.get("counter_depth_m", 0.76),
+                arguments.get("hood_length_m", 4.57),
+                arguments.get("hood_depth_m", 1.22),
+                arguments.get("floor_tile_size_m", 0.305),
                 arguments.get("project_id", "ROC4T-KITCHEN-001"),
                 arguments.get("has_extraction_hood", True),
                 arguments.get("floor_drains", 2),
@@ -1709,12 +1766,21 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
                 arguments.get("aisle_width_m", 1.2),
                 arguments.get("left_run_depth_m", 0.8),
                 arguments.get("right_run_depth_m", 0.75),
+                arguments.get("counter_height_m", 0.91),
+                arguments.get("counter_depth_m", 0.76),
+                arguments.get("hood_length_m", 4.57),
+                arguments.get("hood_depth_m", 1.22),
+                arguments.get("floor_tile_size_m", 0.305),
                 arguments.get("project_id", "ROC4T-KITCHEN-001"),
                 arguments.get("has_extraction_hood", True),
                 arguments.get("floor_drains", 2),
                 arguments.get("ceiling_grid", True),
                 arguments.get("photo_markers", 2),
                 arguments.get("scale", "1:50"),
+            )
+        elif name == "plan_high_end_kitchen_2d":
+            result = service.plan_high_end_kitchen_2d(
+                arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001")
             )
         elif name == "validate_layer_name":
             result = service.validate_layer_name(arguments["layer_name"])

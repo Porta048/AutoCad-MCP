@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+FT_TO_M = 0.3048
+IN_TO_M = 0.0254
+
 
 @dataclass
 class KitchenLayoutRequest:
@@ -15,6 +18,11 @@ class KitchenLayoutRequest:
     aisle_width_m: float = 1.2
     left_run_depth_m: float = 0.8
     right_run_depth_m: float = 0.75
+    counter_height_m: float = 0.91
+    counter_depth_m: float = 0.76
+    hood_length_m: float = 4.57
+    hood_depth_m: float = 1.22
+    floor_tile_size_m: float = 0.305
     project_id: str = "ROC4T-KITCHEN-001"
     has_extraction_hood: bool = True
     floor_drains: int = 2
@@ -34,6 +42,14 @@ def validate_kitchen_layout_request(request: KitchenLayoutRequest) -> list[str]:
         errors.append("aisle_width_m must be at least 0.9")
     if request.left_run_depth_m < 0 or request.right_run_depth_m < 0:
         errors.append("run depths must be non-negative")
+    if request.counter_height_m <= 0:
+        errors.append("counter_height_m must be positive")
+    if request.counter_depth_m <= 0:
+        errors.append("counter_depth_m must be positive")
+    if request.hood_length_m <= 0 or request.hood_depth_m <= 0:
+        errors.append("hood dimensions must be positive")
+    if request.floor_tile_size_m <= 0:
+        errors.append("floor_tile_size_m must be positive")
     if request.floor_drains < 0:
         errors.append("floor_drains must be non-negative")
     if request.photo_markers < 0:
@@ -46,6 +62,30 @@ def validate_kitchen_layout_request(request: KitchenLayoutRequest) -> list[str]:
         )
 
     return errors
+
+
+def high_end_kitchen_default_request(
+    project_id: str = "ROC4T-KITCHEN-HIGH-END-001",
+) -> KitchenLayoutRequest:
+    """Return the measured defaults from the high-end commercial kitchen brief."""
+    return KitchenLayoutRequest(
+        room_width_m=round(35 * FT_TO_M, 2),
+        room_length_m=round(45 * FT_TO_M, 2),
+        aisle_width_m=round(4.5 * FT_TO_M, 2),
+        left_run_depth_m=round(30 * IN_TO_M, 2),
+        right_run_depth_m=round(30 * IN_TO_M, 2),
+        counter_height_m=round(36 * IN_TO_M, 2),
+        counter_depth_m=round(30 * IN_TO_M, 2),
+        hood_length_m=round(15 * FT_TO_M, 2),
+        hood_depth_m=round(4 * FT_TO_M, 2),
+        floor_tile_size_m=round(12 * IN_TO_M, 3),
+        project_id=project_id,
+        has_extraction_hood=True,
+        floor_drains=3,
+        ceiling_grid=True,
+        photo_markers=4,
+        scale="1:50",
+    )
 
 
 def _rect(
@@ -78,6 +118,29 @@ def _text(x: float, y: float, text: str, layer: str = "ROC4T-TEXT") -> dict[str,
     }
 
 
+def _equipment(
+    tag: str,
+    name: str,
+    x: float,
+    y: float,
+    width: float,
+    depth: float,
+    height: float,
+    notes: str,
+) -> dict[str, Any]:
+    return {
+        "tag": tag,
+        "name": name,
+        "x": round(x, 2),
+        "y": round(y, 2),
+        "width_m": round(width, 2),
+        "depth_m": round(depth, 2),
+        "height_m": round(height, 2),
+        "material": "brushed_stainless_steel",
+        "notes": notes,
+    }
+
+
 def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
     """Create a schematic commercial kitchen survey plan in meters."""
     errors = validate_kitchen_layout_request(request)
@@ -91,25 +154,108 @@ def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
     aisle_x1 = left_depth
     aisle_x2 = width - right_depth
     aisle_center_x = (aisle_x1 + aisle_x2) / 2
+    island_depth = min(1.2, max(0.6, request.aisle_width_m * 0.6))
+    island_width = min(2.4, max(1.5, width * 0.22))
+    island_x1 = round((width - island_width) / 2, 2)
+    island_x2 = round(island_x1 + island_width, 2)
+    first_island_y = round(length * 0.34, 2)
+    second_island_y = round(length * 0.58, 2)
+    back_line_y1 = round(length - request.counter_depth_m, 2)
+    hood_x1 = round(max(0.2, (width - request.hood_length_m) / 2), 2)
+    hood_x2 = round(min(width - 0.2, hood_x1 + request.hood_length_m), 2)
+    hood_y1 = round(max(0.2, length - request.hood_depth_m - 0.1), 2)
+    hood_y2 = round(min(length - 0.05, hood_y1 + request.hood_depth_m), 2)
 
     operations: list[dict[str, Any]] = [
         _rect(0, 0, width, length, "ROC4T-WALL-EXT", 7, 50),
         _rect(0, 0, left_depth, length, "ROC4T-FURN", 6, 18),
         _rect(width - right_depth, 0, width, length, "ROC4T-FURN", 6, 18),
+        _rect(0, back_line_y1, width, length, "ROC4T-FURN", 6, 18),
+        _rect(island_x1, first_island_y, island_x2, first_island_y + island_depth, "ROC4T-FURN", 6, 18),
+        _rect(island_x1, second_island_y, island_x2, second_island_y + island_depth, "ROC4T-FURN", 6, 18),
         _text(0.15, length + 0.45, f"{request.project_id} | Commercial kitchen survey | {request.scale}", "ROC4T-TITLE"),
         _text(aisle_center_x - 0.35, length / 2, f"Aisle {request.aisle_width_m}m"),
+        _text(island_x1, first_island_y + island_depth + 0.12, "Multi-tier prep island 1"),
+        _text(island_x1, second_island_y + island_depth + 0.12, "Multi-tier prep island 2"),
+        _text(0.15, 0.25, "Cold/dry storage shelving"),
+        _text(width - right_depth + 0.08, length * 0.42, "Warewashing station"),
     ]
 
-    # Cooking hood zone along the left equipment run, matching the reference photos.
-    if request.has_extraction_hood and left_depth > 0:
-        hood_y1 = round(length * 0.08, 2)
-        hood_y2 = round(length * 0.62, 2)
+    # Cooking hood zone along the back cooking line from the kitchen brief.
+    if request.has_extraction_hood:
         operations.extend(
             [
-                _rect(0.05, hood_y1, max(0.1, left_depth - 0.05), hood_y2, "ROC4T-MEP-HVAC", 4, 25),
-                _text(0.12, hood_y2 + 0.15, "Extraction hood / cooking line"),
+                _rect(hood_x1, hood_y1, hood_x2, hood_y2, "ROC4T-MEP-HVAC", 4, 25),
+                _text(hood_x1, hood_y1 - 0.3, "15ft x 4ft stainless exhaust hood"),
             ]
         )
+
+    equipment = [
+        _equipment(
+            "EQ-RANGE-01",
+            "6-burner gas range",
+            hood_x1,
+            back_line_y1 + 0.05,
+            0.9,
+            request.counter_depth_m,
+            request.counter_height_m,
+            "Under main exhaust hood",
+        ),
+        _equipment(
+            "EQ-RANGE-02",
+            "6-burner gas range",
+            hood_x1 + 1.0,
+            back_line_y1 + 0.05,
+            0.9,
+            request.counter_depth_m,
+            request.counter_height_m,
+            "Under main exhaust hood",
+        ),
+        _equipment(
+            "EQ-GRIDDLE-01",
+            "Flat-top griddle",
+            hood_x1 + 2.0,
+            back_line_y1 + 0.05,
+            1.0,
+            request.counter_depth_m,
+            request.counter_height_m,
+            "Under main exhaust hood",
+        ),
+        _equipment(
+            "EQ-COMBI-01",
+            "Stacked combi oven with glass doors",
+            min(width - 1.3, hood_x2 + 0.25),
+            back_line_y1 + 0.05,
+            1.0,
+            request.counter_depth_m,
+            1.8,
+            "Adjacent to cooking line",
+        ),
+        _equipment(
+            "EQ-DISH-01",
+            "Heavy-duty hood-type dishwasher",
+            width - right_depth,
+            round(length * 0.38, 2),
+            right_depth,
+            1.1,
+            1.6,
+            "Dedicated warewashing station",
+        ),
+    ]
+
+    for item in equipment:
+        operations.append(
+            _rect(
+                item["x"],
+                item["y"],
+                item["x"] + item["width_m"],
+                item["y"] + item["depth_m"],
+                "ROC4T-FURN",
+                6,
+                18,
+            )
+        )
+        operations.append(_text(item["x"], item["y"] + item["depth_m"] + 0.08, item["tag"]))
 
     # Prep/service counter tags on both sides.
     operations.extend(
@@ -190,6 +336,16 @@ def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
             "floor_drains": request.floor_drains,
             "ceiling_grid": request.ceiling_grid,
             "photo_markers": request.photo_markers,
+            "counter_height_m": request.counter_height_m,
+            "counter_depth_m": request.counter_depth_m,
+            "hood_length_m": request.hood_length_m,
+            "hood_depth_m": request.hood_depth_m,
+            "floor_tile_size_m": request.floor_tile_size_m,
+            "materials": {
+                "primary_metal": "brushed_stainless_steel",
+                "floor": "12in_matte_gray_ceramic_tile_dark_grout",
+                "walls": "white_and_light_gray_hygienic_panels",
+            },
         },
         "zones": [
             {"name": "left_equipment_run", "x": 0.0, "y": 0.0, "width": left_depth, "depth": length},
@@ -207,6 +363,45 @@ def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
                 "width": right_depth,
                 "depth": length,
             },
+            {
+                "name": "central_cooking_line",
+                "x": 0.0,
+                "y": back_line_y1,
+                "width": width,
+                "depth": request.counter_depth_m,
+            },
+            {
+                "name": "prep_islands",
+                "x": island_x1,
+                "y": first_island_y,
+                "width": island_width,
+                "depth": round((second_island_y + island_depth) - first_island_y, 2),
+            },
+            {
+                "name": "warewashing_station",
+                "x": round(width - right_depth, 2),
+                "y": round(length * 0.38, 2),
+                "width": right_depth,
+                "depth": 1.1,
+            },
+            {
+                "name": "cold_dry_storage",
+                "x": 0.0,
+                "y": 0.0,
+                "width": left_depth,
+                "depth": round(length * 0.2, 2),
+            },
         ],
+        "equipment": equipment,
+        "review_3d": {
+            "room_shell": {
+                "width_m": round(width, 2),
+                "length_m": round(length, 2),
+                "assumed_height_m": 3.0,
+            },
+            "materials": ["brushed_stainless_steel", "matte_gray_ceramic_tile", "white_gray_wall_panels"],
+            "asset_sources": ["Evermotion/Archmodels", "Chaos Cosmos", "Sketchfab", "Blender Market/Superhive"],
+            "export_targets": ["DXF/DWG", "IFC", "glTF"],
+        },
         "operations": operations,
     }

@@ -1,4 +1,8 @@
-from roc4design_autocad_mcp.kitchen_layout import KitchenLayoutRequest, plan_kitchen_layout
+from roc4design_autocad_mcp.kitchen_layout import (
+    KitchenLayoutRequest,
+    high_end_kitchen_default_request,
+    plan_kitchen_layout,
+)
 
 
 def test_plan_commercial_kitchen_layout_from_measured_inputs() -> None:
@@ -18,11 +22,11 @@ def test_plan_commercial_kitchen_layout_from_measured_inputs() -> None:
     assert plan["success"] is True
     assert plan["metadata"]["area_m2"] == 38.4
     assert plan["metadata"]["floor_drains"] == 2
-    assert {zone["name"] for zone in plan["zones"]} == {
+    assert {
         "left_equipment_run",
         "central_aisle",
         "right_prep_run",
-    }
+    } <= {zone["name"] for zone in plan["zones"]}
     assert any(operation.get("layer") == "ROC4T-MEP-HVAC" for operation in plan["operations"])
     assert any(operation.get("layer") == "ROC4T-MEP-PLUMB" for operation in plan["operations"])
     assert any("PHOTO-1" == operation.get("text") for operation in plan["operations"])
@@ -41,3 +45,28 @@ def test_plan_rejects_runs_that_do_not_fit_room_width() -> None:
 
     assert plan["success"] is False
     assert "cannot exceed room_width_m" in plan["errors"][0]
+
+
+def test_plan_high_end_commercial_kitchen_brief() -> None:
+    plan = plan_kitchen_layout(high_end_kitchen_default_request())
+
+    assert plan["success"] is True
+    assert plan["metadata"]["room_width_m"] == 10.67
+    assert plan["metadata"]["room_length_m"] == 13.72
+    assert plan["metadata"]["counter_height_m"] == 0.91
+    assert plan["metadata"]["counter_depth_m"] == 0.76
+    assert plan["metadata"]["hood_length_m"] == 4.57
+    assert plan["metadata"]["hood_depth_m"] == 1.22
+    assert plan["metadata"]["floor_tile_size_m"] == 0.305
+    assert plan["metadata"]["materials"]["primary_metal"] == "brushed_stainless_steel"
+    assert plan["metadata"]["materials"]["floor"] == "12in_matte_gray_ceramic_tile_dark_grout"
+
+    equipment_tags = {item["tag"] for item in plan["equipment"]}
+    assert {"EQ-RANGE-01", "EQ-RANGE-02", "EQ-GRIDDLE-01", "EQ-COMBI-01", "EQ-DISH-01"} <= equipment_tags
+
+    zone_names = {zone["name"] for zone in plan["zones"]}
+    assert {"central_cooking_line", "prep_islands", "warewashing_station", "cold_dry_storage"} <= zone_names
+
+    assert plan["review_3d"]["room_shell"]["width_m"] == 10.67
+    assert "IFC" in plan["review_3d"]["export_targets"]
+    assert "glTF" in plan["review_3d"]["export_targets"]
