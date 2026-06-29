@@ -31,6 +31,7 @@ from roc4design_autocad_mcp.config import load_config
 from roc4design_autocad_mcp.kitchen_layout import (
     KitchenLayoutRequest,
     high_end_kitchen_default_request,
+    kitchen_layout_to_viewer_spec,
     plan_kitchen_layout,
 )
 from roc4design_autocad_mcp.nlp_processor import NLPProcessor
@@ -991,6 +992,14 @@ class CADService:
         """Plan the high-end 35ft x 45ft commercial kitchen brief."""
         return plan_kitchen_layout(high_end_kitchen_default_request(project_id))
 
+    def export_high_end_kitchen_viewer_spec(
+        self,
+        project_id: str = "ROC4T-KITCHEN-HIGH-END-001",
+    ) -> dict[str, Any]:
+        """Export the high-end kitchen brief as a 3D viewer payload."""
+        plan = self.plan_high_end_kitchen_2d(project_id)
+        return kitchen_layout_to_viewer_spec(plan)
+
 
 # Tool definitions
 TOOLS: list[Tool] = [
@@ -1531,6 +1540,20 @@ TOOLS: list[Tool] = [
         },
     ),
     Tool(
+        name="export_high_end_kitchen_viewer_spec",
+        description="Export the high-end commercial kitchen brief as a 3D viewer payload synchronized with the AutoCAD planner",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": {
+                    "type": "string",
+                    "default": "ROC4T-KITCHEN-HIGH-END-001",
+                    "description": "Project identifier for the generated viewer spec",
+                },
+            },
+        },
+    ),
+    Tool(
         name="validate_layer_name",
         description="Validate a layer name against Roc4Design standards. Checks that the layer uses ROC4T-* naming, such as ROC4T-WALL or ROC4T-FURN.",
         inputSchema={
@@ -1780,6 +1803,10 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
             )
         elif name == "plan_high_end_kitchen_2d":
             result = service.plan_high_end_kitchen_2d(
+                arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001")
+            )
+        elif name == "export_high_end_kitchen_viewer_spec":
+            result = service.export_high_end_kitchen_viewer_spec(
                 arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001")
             )
         elif name == "validate_layer_name":

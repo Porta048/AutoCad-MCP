@@ -405,3 +405,55 @@ def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
         },
         "operations": operations,
     }
+
+
+def kitchen_layout_to_viewer_spec(plan: dict[str, Any]) -> dict[str, Any]:
+    """Convert a successful kitchen layout plan to the 3D viewer spec shape."""
+    if not plan.get("success"):
+        return {
+            "success": False,
+            "errors": plan.get("errors", ["Kitchen layout plan was not successful"]),
+        }
+
+    metadata = plan["metadata"]
+    review_3d = plan["review_3d"]
+    room_shell = review_3d["room_shell"]
+
+    return {
+        "success": True,
+        "projectId": metadata["project_id"],
+        "name": "High-End Commercial Kitchen",
+        "dimensions": {
+            "width": room_shell["width_m"],
+            "depth": room_shell["length_m"],
+            "height": room_shell["assumed_height_m"],
+            "counterHeight": metadata["counter_height_m"],
+            "counterDepth": metadata["counter_depth_m"],
+            "aisleWidth": metadata["aisle_width_m"],
+            "hoodLength": metadata["hood_length_m"],
+            "hoodDepth": metadata["hood_depth_m"],
+            "tileSize": metadata["floor_tile_size_m"],
+        },
+        "materials": {
+            "floor": "12 in matte gray ceramic tile with dark grout",
+            "wall": "white and light gray wall panels",
+            "equipment": "brushed stainless steel",
+            "hood": "stainless steel exhaust hood",
+        },
+        "zones": [zone["name"] for zone in plan["zones"]],
+        "equipment": [
+            {
+                "id": item["tag"],
+                "label": item["name"],
+                "x": item["x"],
+                "y": item["y"],
+                "width": item["width_m"],
+                "depth": item["depth_m"],
+                "height": item["height_m"],
+                "material": item["material"],
+            }
+            for item in plan["equipment"]
+        ],
+        "exportTargets": review_3d["export_targets"],
+        "assetSources": review_3d["asset_sources"],
+    }

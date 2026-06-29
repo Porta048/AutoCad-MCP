@@ -1,6 +1,7 @@
 from roc4design_autocad_mcp.kitchen_layout import (
     KitchenLayoutRequest,
     high_end_kitchen_default_request,
+    kitchen_layout_to_viewer_spec,
     plan_kitchen_layout,
 )
 
@@ -70,3 +71,22 @@ def test_plan_high_end_commercial_kitchen_brief() -> None:
     assert plan["review_3d"]["room_shell"]["width_m"] == 10.67
     assert "IFC" in plan["review_3d"]["export_targets"]
     assert "glTF" in plan["review_3d"]["export_targets"]
+
+
+def test_high_end_kitchen_viewer_spec_matches_plan() -> None:
+    plan = plan_kitchen_layout(high_end_kitchen_default_request())
+    spec = kitchen_layout_to_viewer_spec(plan)
+
+    assert spec["success"] is True
+    assert spec["projectId"] == "ROC4T-KITCHEN-HIGH-END-001"
+    assert spec["dimensions"]["width"] == plan["metadata"]["room_width_m"]
+    assert spec["dimensions"]["depth"] == plan["metadata"]["room_length_m"]
+    assert spec["dimensions"]["counterHeight"] == 0.91
+    assert spec["dimensions"]["counterDepth"] == 0.76
+    assert spec["materials"]["equipment"] == "brushed stainless steel"
+    assert "central_cooking_line" in spec["zones"]
+    assert "IFC" in spec["exportTargets"]
+    assert "glTF" in spec["exportTargets"]
+
+    equipment_ids = {item["id"] for item in spec["equipment"]}
+    assert {"EQ-RANGE-01", "EQ-RANGE-02", "EQ-GRIDDLE-01", "EQ-COMBI-01", "EQ-DISH-01"} <= equipment_ids
