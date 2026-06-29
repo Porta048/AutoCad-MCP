@@ -28,8 +28,11 @@ from mcp.types import (
 
 from roc4design_autocad_mcp.cad_controller import CADController, _ensure_3d_point
 from roc4design_autocad_mcp.config import load_config
+from roc4design_autocad_mcp.dxf_export import write_operations_to_dxf
+from roc4design_autocad_mcp.ifc_export import export_kitchen_plan_to_ifc, query_kitchen_ifc
 from roc4design_autocad_mcp.kitchen_layout import (
     KitchenLayoutRequest,
+    audit_kitchen_layout_plan,
     high_end_kitchen_default_request,
     kitchen_layout_to_viewer_spec,
     plan_kitchen_layout,
@@ -396,6 +399,37 @@ class CADService:
             self.state.last_command = f"save_drawing('{file_path}')"
             self.state.last_result = "success"
         return result
+
+    def list_entities(self, layer: str | None = None, entity_type: str | None = None) -> dict[str, Any]:
+        """List entities recorded by this service session."""
+        entities = []
+        for index, entity in enumerate(self.state.entities):
+            if layer and entity.get("layer") != layer:
+                continue
+            if entity_type and entity.get("type") != entity_type:
+                continue
+            entities.append({"index": index, **entity})
+
+        return {
+            "success": True,
+            "count": len(entities),
+            "entities": entities,
+        }
+
+    def get_entity_properties(self, index: int) -> dict[str, Any]:
+        """Return one recorded entity by service-session index."""
+        if index < 0 or index >= len(self.state.entities):
+            return {
+                "success": False,
+                "error": f"Entity index {index} is out of range",
+                "entity_count": len(self.state.entities),
+            }
+
+        return {
+            "success": True,
+            "index": index,
+            "entity": self.state.entities[index],
+        }
 
     def process_natural_language(self, command: str) -> dict[str, Any]:
         """Process a natural language command."""
@@ -905,8 +939,8 @@ class CADService:
         right_run_depth_m: float = 0.75,
         counter_height_m: float = 0.91,
         counter_depth_m: float = 0.76,
-        hood_length_m: float = 4.57,
-        hood_depth_m: float = 1.22,
+        hood_length_m: float = 1.8,
+        hood_depth_m: float = 0.9,
         floor_tile_size_m: float = 0.305,
         project_id: str = "ROC4T-KITCHEN-001",
         has_extraction_hood: bool = True,
@@ -945,8 +979,8 @@ class CADService:
         right_run_depth_m: float = 0.75,
         counter_height_m: float = 0.91,
         counter_depth_m: float = 0.76,
-        hood_length_m: float = 4.57,
-        hood_depth_m: float = 1.22,
+        hood_length_m: float = 1.8,
+        hood_depth_m: float = 0.9,
         floor_tile_size_m: float = 0.305,
         project_id: str = "ROC4T-KITCHEN-001",
         has_extraction_hood: bool = True,
@@ -992,6 +1026,28 @@ class CADService:
         """Plan the high-end 35ft x 45ft commercial kitchen brief."""
         return plan_kitchen_layout(high_end_kitchen_default_request(project_id))
 
+    def generate_high_end_kitchen_2d(
+        self,
+        project_id: str = "ROC4T-KITCHEN-HIGH-END-001",
+    ) -> dict[str, Any]:
+        """Generate the canonical high-end 35ft x 45ft commercial kitchen in CAD."""
+        plan = self.plan_high_end_kitchen_2d(project_id)
+        if not plan.get("success"):
+            return plan
+
+        execution = self._execute_layout_operations(plan["operations"])
+        return {
+            "success": execution["success"],
+            "metadata": plan["metadata"],
+            "zones": plan["zones"],
+            "equipment": plan["equipment"],
+            "fixtures": plan["fixtures"],
+            "operations_planned": execution["operations_planned"],
+            "operations_executed": execution["operations_executed"],
+            "failures": execution["failures"],
+            "results": execution["results"],
+        }
+
     def export_high_end_kitchen_viewer_spec(
         self,
         project_id: str = "ROC4T-KITCHEN-HIGH-END-001",
@@ -999,6 +1055,50 @@ class CADService:
         """Export the high-end kitchen brief as a 3D viewer payload."""
         plan = self.plan_high_end_kitchen_2d(project_id)
         return kitchen_layout_to_viewer_spec(plan)
+
+    def audit_kitchen_layout_2d(
+        self,
+        project_id: str = "ROC4T-KITCHEN-HIGH-END-001",
+    ) -> dict[str, Any]:
+        """Audit the canonical high-end kitchen plan for coordination completeness."""
+        plan = self.plan_high_end_kitchen_2d(project_id)
+        return audit_kitchen_layout_plan(plan)
+
+    def export_high_end_kitchen_ifc(
+        self,
+        file_path: str,
+        project_id: str = "ROC4T-KITCHEN-HIGH-END-001",
+    ) -> dict[str, Any]:
+        """Export the canonical high-end kitchen plan to IFC."""
+        if not file_path or not file_path.strip():
+            return {"success": False, "error": "file_path is required"}
+        plan = self.plan_high_end_kitchen_2d(project_id)
+        return export_kitchen_plan_to_ifc(plan, file_path)
+
+    def query_kitchen_ifc(self, file_path: str, category: str | None = None) -> dict[str, Any]:
+        """Query a kitchen IFC for generated proxy elements."""
+        if not file_path or not file_path.strip():
+            return {"success": False, "error": "file_path is required"}
+        return query_kitchen_ifc(file_path, category)
+
+    def export_high_end_kitchen_dxf(
+        self,
+        output_path: str,
+        project_id: str = "ROC4T-KITCHEN-HIGH-END-001",
+    ) -> dict[str, Any]:
+        """Export the high-end kitchen brief straight to a DXF file. No CAD application or license required."""
+        plan = self.plan_high_end_kitchen_2d(project_id)
+        if not plan.get("success"):
+            return plan
+
+        result = write_operations_to_dxf(plan["operations"], output_path)
+        return {
+            **result,
+            "metadata": plan["metadata"],
+            "zones": plan["zones"],
+            "equipment": plan["equipment"],
+            "fixtures": plan["fixtures"],
+        }
 
 
 # Tool definitions
@@ -1486,8 +1586,8 @@ TOOLS: list[Tool] = [
                 "right_run_depth_m": {"type": "number", "default": 0.75, "minimum": 0},
                 "counter_height_m": {"type": "number", "default": 0.91, "minimum": 0},
                 "counter_depth_m": {"type": "number", "default": 0.76, "minimum": 0},
-                "hood_length_m": {"type": "number", "default": 4.57, "minimum": 0},
-                "hood_depth_m": {"type": "number", "default": 1.22, "minimum": 0},
+                "hood_length_m": {"type": "number", "default": 1.8, "minimum": 0},
+                "hood_depth_m": {"type": "number", "default": 0.9, "minimum": 0},
                 "floor_tile_size_m": {"type": "number", "default": 0.305, "minimum": 0},
                 "project_id": {"type": "string", "default": "ROC4T-KITCHEN-001"},
                 "has_extraction_hood": {"type": "boolean", "default": True},
@@ -1512,8 +1612,8 @@ TOOLS: list[Tool] = [
                 "right_run_depth_m": {"type": "number", "default": 0.75, "minimum": 0},
                 "counter_height_m": {"type": "number", "default": 0.91, "minimum": 0},
                 "counter_depth_m": {"type": "number", "default": 0.76, "minimum": 0},
-                "hood_length_m": {"type": "number", "default": 4.57, "minimum": 0},
-                "hood_depth_m": {"type": "number", "default": 1.22, "minimum": 0},
+                "hood_length_m": {"type": "number", "default": 1.8, "minimum": 0},
+                "hood_depth_m": {"type": "number", "default": 0.9, "minimum": 0},
                 "floor_tile_size_m": {"type": "number", "default": 0.305, "minimum": 0},
                 "project_id": {"type": "string", "default": "ROC4T-KITCHEN-001"},
                 "has_extraction_hood": {"type": "boolean", "default": True},
@@ -1540,6 +1640,20 @@ TOOLS: list[Tool] = [
         },
     ),
     Tool(
+        name="generate_high_end_kitchen_2d",
+        description="Generate the canonical high-end 35ft x 45ft commercial kitchen brief directly in the configured CAD application",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": {
+                    "type": "string",
+                    "default": "ROC4T-KITCHEN-HIGH-END-001",
+                    "description": "Project identifier for the generated CAD plan",
+                },
+            },
+        },
+    ),
+    Tool(
         name="export_high_end_kitchen_viewer_spec",
         description="Export the high-end commercial kitchen brief as a 3D viewer payload synchronized with the AutoCAD planner",
         inputSchema={
@@ -1551,6 +1665,89 @@ TOOLS: list[Tool] = [
                     "description": "Project identifier for the generated viewer spec",
                 },
             },
+        },
+    ),
+    Tool(
+        name="audit_kitchen_layout_2d",
+        description="Audit the canonical high-end kitchen layout plan for required layers, zones, equipment, fixtures, and operation count",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": {
+                    "type": "string",
+                    "default": "ROC4T-KITCHEN-HIGH-END-001",
+                    "description": "Project identifier for the audited plan",
+                },
+            },
+        },
+    ),
+    Tool(
+        name="list_entities",
+        description="List entities recorded in the current MCP service session, optionally filtered by layer or entity type",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "layer": {
+                    "type": "string",
+                    "description": "Optional layer filter",
+                },
+                "entity_type": {
+                    "type": "string",
+                    "description": "Optional entity type filter",
+                },
+            },
+        },
+    ),
+    Tool(
+        name="get_entity_properties",
+        description="Return properties for one recorded entity by service-session index",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Entity index returned by list_entities",
+                },
+            },
+            "required": ["index"],
+        },
+    ),
+    Tool(
+        name="export_high_end_kitchen_ifc",
+        description="Export the canonical high-end kitchen plan to IFC using ifcopenshell",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Output IFC path",
+                },
+                "project_id": {
+                    "type": "string",
+                    "default": "ROC4T-KITCHEN-HIGH-END-001",
+                    "description": "Project identifier for the exported plan",
+                },
+            },
+            "required": ["file_path"],
+        },
+    ),
+    Tool(
+        name="query_kitchen_ifc",
+        description="Query a kitchen IFC for generated zone, equipment, fixture, or storage_shelving proxy elements",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Input IFC path",
+                },
+                "category": {
+                    "type": "string",
+                    "description": "Optional ObjectType filter, such as zone, equipment, fixture, sink, prep_island, or storage_shelving",
+                },
+            },
+            "required": ["file_path"],
         },
     ),
     Tool(
@@ -1772,8 +1969,8 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
                 arguments.get("right_run_depth_m", 0.75),
                 arguments.get("counter_height_m", 0.91),
                 arguments.get("counter_depth_m", 0.76),
-                arguments.get("hood_length_m", 4.57),
-                arguments.get("hood_depth_m", 1.22),
+                arguments.get("hood_length_m", 1.8),
+                arguments.get("hood_depth_m", 0.9),
                 arguments.get("floor_tile_size_m", 0.305),
                 arguments.get("project_id", "ROC4T-KITCHEN-001"),
                 arguments.get("has_extraction_hood", True),
@@ -1791,8 +1988,8 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
                 arguments.get("right_run_depth_m", 0.75),
                 arguments.get("counter_height_m", 0.91),
                 arguments.get("counter_depth_m", 0.76),
-                arguments.get("hood_length_m", 4.57),
-                arguments.get("hood_depth_m", 1.22),
+                arguments.get("hood_length_m", 1.8),
+                arguments.get("hood_depth_m", 0.9),
                 arguments.get("floor_tile_size_m", 0.305),
                 arguments.get("project_id", "ROC4T-KITCHEN-001"),
                 arguments.get("has_extraction_hood", True),
@@ -1805,9 +2002,34 @@ async def handle_tool_call(name: str, arguments: dict[str, Any]) -> str:
             result = service.plan_high_end_kitchen_2d(
                 arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001")
             )
+        elif name == "generate_high_end_kitchen_2d":
+            result = service.generate_high_end_kitchen_2d(
+                arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001")
+            )
         elif name == "export_high_end_kitchen_viewer_spec":
             result = service.export_high_end_kitchen_viewer_spec(
                 arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001")
+            )
+        elif name == "audit_kitchen_layout_2d":
+            result = service.audit_kitchen_layout_2d(
+                arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001")
+            )
+        elif name == "list_entities":
+            result = service.list_entities(
+                arguments.get("layer"),
+                arguments.get("entity_type"),
+            )
+        elif name == "get_entity_properties":
+            result = service.get_entity_properties(arguments["index"])
+        elif name == "export_high_end_kitchen_ifc":
+            result = service.export_high_end_kitchen_ifc(
+                arguments["file_path"],
+                arguments.get("project_id", "ROC4T-KITCHEN-HIGH-END-001"),
+            )
+        elif name == "query_kitchen_ifc":
+            result = service.query_kitchen_ifc(
+                arguments["file_path"],
+                arguments.get("category"),
             )
         elif name == "validate_layer_name":
             result = service.validate_layer_name(arguments["layer_name"])

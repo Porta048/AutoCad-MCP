@@ -20,8 +20,8 @@ class KitchenLayoutRequest:
     right_run_depth_m: float = 0.75
     counter_height_m: float = 0.91
     counter_depth_m: float = 0.76
-    hood_length_m: float = 4.57
-    hood_depth_m: float = 1.22
+    hood_length_m: float = 1.8
+    hood_depth_m: float = 0.9
     floor_tile_size_m: float = 0.305
     project_id: str = "ROC4T-KITCHEN-001"
     has_extraction_hood: bool = True
@@ -60,6 +60,10 @@ def validate_kitchen_layout_request(request: KitchenLayoutRequest) -> list[str]:
         errors.append(
             "left_run_depth_m + aisle_width_m + right_run_depth_m cannot exceed room_width_m"
         )
+    if request.hood_length_m > request.room_width_m - 0.4:
+        errors.append("hood_length_m must fit inside room_width_m with side clearance")
+    if request.hood_depth_m > request.room_length_m:
+        errors.append("hood_depth_m cannot exceed room_length_m")
 
     return errors
 
@@ -141,6 +145,30 @@ def _equipment(
     }
 
 
+def _fixture(
+    tag: str,
+    name: str,
+    x: float,
+    y: float,
+    width: float,
+    depth: float,
+    height: float,
+    material: str,
+    kind: str,
+) -> dict[str, Any]:
+    return {
+        "tag": tag,
+        "name": name,
+        "x": round(x, 2),
+        "y": round(y, 2),
+        "width_m": round(width, 2),
+        "depth_m": round(depth, 2),
+        "height_m": round(height, 2),
+        "material": material,
+        "kind": kind,
+    }
+
+
 def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
     """Create a schematic commercial kitchen survey plan in meters."""
     errors = validate_kitchen_layout_request(request)
@@ -166,20 +194,93 @@ def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
     hood_y1 = round(max(0.2, length - request.hood_depth_m - 0.1), 2)
     hood_y2 = round(min(length - 0.05, hood_y1 + request.hood_depth_m), 2)
 
+    if island_x1 < aisle_x1 or island_x2 > aisle_x2:
+        return {"success": False, "errors": ["prep island width must fit inside central aisle"]}
+    if second_island_y + island_depth >= back_line_y1:
+        return {"success": False, "errors": ["prep islands must not overlap the back cooking line"]}
+
+    fixtures = [
+        _fixture(
+            "FX-ISLAND-01",
+            "Multi-tier prep island 1",
+            island_x1,
+            first_island_y,
+            island_width,
+            island_depth,
+            request.counter_height_m,
+            "brushed_stainless_steel",
+            "prep_island",
+        ),
+        _fixture(
+            "FX-ISLAND-02",
+            "Multi-tier prep island 2",
+            island_x1,
+            second_island_y,
+            island_width,
+            island_depth,
+            request.counter_height_m,
+            "brushed_stainless_steel",
+            "prep_island",
+        ),
+        _fixture(
+            "EQ-SINK-01",
+            "Commercial sink basin",
+            width - right_depth + 0.08,
+            round(length * 0.22, 2),
+            right_depth - 0.16,
+            0.65,
+            0.08,
+            "brushed_stainless_steel",
+            "sink",
+        ),
+        _fixture(
+            "EQ-SHELF-01",
+            "Cold/dry storage shelving left",
+            0.08,
+            0.65,
+            max(0.2, left_depth - 0.14),
+            min(2.3, length * 0.18),
+            2.0,
+            "brushed_stainless_steel",
+            "storage_shelving",
+        ),
+        _fixture(
+            "EQ-SHELF-02",
+            "Cold/dry storage shelving back",
+            min(0.9, left_depth + 0.14),
+            0.08,
+            min(2.6, width * 0.24),
+            0.62,
+            2.0,
+            "brushed_stainless_steel",
+            "storage_shelving",
+        ),
+    ]
+
     operations: list[dict[str, Any]] = [
-        _rect(0, 0, width, length, "ROC4T-WALL-EXT", 7, 50),
+        _rect(0, 0, width, length, "ROC4T-WALL", 7, 50),
         _rect(0, 0, left_depth, length, "ROC4T-FURN", 6, 18),
         _rect(width - right_depth, 0, width, length, "ROC4T-FURN", 6, 18),
         _rect(0, back_line_y1, width, length, "ROC4T-FURN", 6, 18),
-        _rect(island_x1, first_island_y, island_x2, first_island_y + island_depth, "ROC4T-FURN", 6, 18),
-        _rect(island_x1, second_island_y, island_x2, second_island_y + island_depth, "ROC4T-FURN", 6, 18),
         _text(0.15, length + 0.45, f"{request.project_id} | Commercial kitchen survey | {request.scale}", "ROC4T-TITLE"),
         _text(aisle_center_x - 0.35, length / 2, f"Aisle {request.aisle_width_m}m"),
-        _text(island_x1, first_island_y + island_depth + 0.12, "Multi-tier prep island 1"),
-        _text(island_x1, second_island_y + island_depth + 0.12, "Multi-tier prep island 2"),
         _text(0.15, 0.25, "Cold/dry storage shelving"),
         _text(width - right_depth + 0.08, length * 0.42, "Warewashing station"),
     ]
+
+    for item in fixtures:
+        operations.append(
+            _rect(
+                item["x"],
+                item["y"],
+                item["x"] + item["width_m"],
+                item["y"] + item["depth_m"],
+                "ROC4T-FURN",
+                6,
+                18,
+            )
+        )
+        operations.append(_text(item["x"], item["y"] + item["depth_m"] + 0.08, item["tag"]))
 
     # Cooking hood zone along the back cooking line from the kitchen brief.
     if request.has_extraction_hood:
@@ -393,6 +494,7 @@ def plan_kitchen_layout(request: KitchenLayoutRequest) -> dict[str, Any]:
             },
         ],
         "equipment": equipment,
+        "fixtures": fixtures,
         "review_3d": {
             "room_shell": {
                 "width_m": round(width, 2),
@@ -454,6 +556,92 @@ def kitchen_layout_to_viewer_spec(plan: dict[str, Any]) -> dict[str, Any]:
             }
             for item in plan["equipment"]
         ],
+        "fixtures": [
+            {
+                "id": item["tag"],
+                "label": item["name"],
+                "kind": item["kind"],
+                "x": item["x"],
+                "y": item["y"],
+                "width": item["width_m"],
+                "depth": item["depth_m"],
+                "height": item["height_m"],
+                "material": item["material"],
+            }
+            for item in plan["fixtures"]
+        ],
         "exportTargets": review_3d["export_targets"],
         "assetSources": review_3d["asset_sources"],
+    }
+
+
+def audit_kitchen_layout_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """Audit a kitchen layout plan for the canonical coordination requirements."""
+    if not plan.get("success"):
+        return {
+            "success": False,
+            "issues": [{"severity": "error", "message": "Plan was not successful"}],
+            "warnings": [],
+        }
+
+    required_layers = {
+        "ROC4T-WALL",
+        "ROC4T-FURN",
+        "ROC4T-MEP-HVAC",
+        "ROC4T-MEP-PLUMB",
+        "ROC4T-DIMS",
+    }
+    required_zones = {
+        "central_cooking_line",
+        "prep_islands",
+        "warewashing_station",
+        "cold_dry_storage",
+    }
+    required_equipment = {
+        "EQ-RANGE-01",
+        "EQ-RANGE-02",
+        "EQ-GRIDDLE-01",
+        "EQ-COMBI-01",
+        "EQ-DISH-01",
+    }
+    required_fixtures = {
+        "FX-ISLAND-01",
+        "FX-ISLAND-02",
+        "EQ-SINK-01",
+        "EQ-SHELF-01",
+    }
+
+    layers = {operation.get("layer") for operation in plan["operations"] if operation.get("layer")}
+    zones = {zone["name"] for zone in plan["zones"]}
+    equipment = {item["tag"] for item in plan["equipment"]}
+    fixtures = {item["tag"] for item in plan["fixtures"]}
+
+    issues = []
+    for layer in sorted(required_layers - layers):
+        issues.append({"severity": "error", "type": "missing_layer", "message": f"Missing layer {layer}"})
+    for zone in sorted(required_zones - zones):
+        issues.append({"severity": "error", "type": "missing_zone", "message": f"Missing zone {zone}"})
+    for tag in sorted(required_equipment - equipment):
+        issues.append({"severity": "error", "type": "missing_equipment", "message": f"Missing equipment {tag}"})
+    for tag in sorted(required_fixtures - fixtures):
+        issues.append({"severity": "error", "type": "missing_fixture", "message": f"Missing fixture {tag}"})
+
+    metadata = plan["metadata"]
+    warnings = []
+    if metadata["hood_length_m"] > metadata["room_width_m"]:
+        warnings.append({"severity": "warning", "type": "hood_width", "message": "Hood length exceeds room width"})
+    if metadata["aisle_width_m"] < 1.22:
+        warnings.append({"severity": "warning", "type": "aisle_width", "message": "Aisle width is below 4 ft"})
+
+    return {
+        "success": not issues,
+        "issues": issues,
+        "warnings": warnings,
+        "summary": {
+            "layers": sorted(layers),
+            "zones": sorted(zones),
+            "equipment": sorted(equipment),
+            "fixtures": sorted(fixtures),
+            "operation_count": len(plan["operations"]),
+        },
     }

@@ -1,5 +1,6 @@
 from roc4design_autocad_mcp.kitchen_layout import (
     KitchenLayoutRequest,
+    audit_kitchen_layout_plan,
     high_end_kitchen_default_request,
     kitchen_layout_to_viewer_spec,
     plan_kitchen_layout,
@@ -65,6 +66,12 @@ def test_plan_high_end_commercial_kitchen_brief() -> None:
     equipment_tags = {item["tag"] for item in plan["equipment"]}
     assert {"EQ-RANGE-01", "EQ-RANGE-02", "EQ-GRIDDLE-01", "EQ-COMBI-01", "EQ-DISH-01"} <= equipment_tags
 
+    fixture_tags = {item["tag"] for item in plan["fixtures"]}
+    assert {"FX-ISLAND-01", "FX-ISLAND-02", "EQ-SINK-01", "EQ-SHELF-01"} <= fixture_tags
+    island = next(item for item in plan["fixtures"] if item["tag"] == "FX-ISLAND-01")
+    assert island["width_m"] == 2.35
+    assert island["depth_m"] == 0.82
+
     zone_names = {zone["name"] for zone in plan["zones"]}
     assert {"central_cooking_line", "prep_islands", "warewashing_station", "cold_dry_storage"} <= zone_names
 
@@ -90,3 +97,36 @@ def test_high_end_kitchen_viewer_spec_matches_plan() -> None:
 
     equipment_ids = {item["id"] for item in spec["equipment"]}
     assert {"EQ-RANGE-01", "EQ-RANGE-02", "EQ-GRIDDLE-01", "EQ-COMBI-01", "EQ-DISH-01"} <= equipment_ids
+
+    fixture_ids = {item["id"] for item in spec["fixtures"]}
+    assert {"FX-ISLAND-01", "FX-ISLAND-02", "EQ-SINK-01", "EQ-SHELF-01"} <= fixture_ids
+    island = next(item for item in spec["fixtures"] if item["id"] == "FX-ISLAND-01")
+    assert island["width"] == 2.35
+    assert island["depth"] == 0.82
+
+
+def test_plan_rejects_hood_that_does_not_fit_width() -> None:
+    plan = plan_kitchen_layout(
+        KitchenLayoutRequest(
+            room_length_m=8.0,
+            room_width_m=4.0,
+            aisle_width_m=1.2,
+            left_run_depth_m=0.7,
+            right_run_depth_m=0.7,
+            hood_length_m=3.8,
+        )
+    )
+
+    assert plan["success"] is False
+    assert "hood_length_m must fit" in plan["errors"][0]
+
+
+def test_audit_high_end_kitchen_layout_plan() -> None:
+    plan = plan_kitchen_layout(high_end_kitchen_default_request())
+    audit = audit_kitchen_layout_plan(plan)
+
+    assert audit["success"] is True
+    assert audit["issues"] == []
+    assert audit["summary"]["operation_count"] == len(plan["operations"])
+    assert "ROC4T-WALL" in audit["summary"]["layers"]
+    assert "EQ-SINK-01" in audit["summary"]["fixtures"]

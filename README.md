@@ -16,16 +16,23 @@ Enterprise-grade MCP server for controlling AutoCAD through Claude Desktop, with
 
 ## Requirements
 
-- **Windows** (COM interface required)
-- **Python 3.10+**
-- **AutoCAD** / GstarCAD / ZWCAD
+- **Python 3.10+** (the `mcp` SDK does not publish for older versions — `server.py` cannot be imported on 3.9 or earlier; a `.python-version` file pins 3.12 for local dev)
+- **Windows** (COM interface required) — but only for the live `draw_*`/`generate_*_2d` tools and `save_drawing`. `export_high_end_kitchen_dxf` and the IFC tools (`export_high_end_kitchen_ifc`, `query_kitchen_ifc`) need no CAD application, no license, and no Windows-specific dependency.
+- **AutoCAD** / GstarCAD / ZWCAD — only required for the live-drawing tools above.
 
 ## Installation
 
 ```bash
 git clone https://github.com/roc4design/roc4design-autocad-mcp.git
 cd roc4design-autocad-mcp
-pip install -e .
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -e ".[dev,bim]"
+```
+
+`bim` is an optional extra that pulls in `ifcopenshell` for the IFC export/query tools. If `pip` hits a TLS certificate error (e.g. from a system clock far out of sync), retry with:
+
+```bash
+.venv\Scripts\pip install --trusted-host pypi.org --trusted-host files.pythonhosted.org -e ".[dev,bim]"
 ```
 
 ## Claude Desktop Configuration
@@ -67,6 +74,15 @@ roc4design-autocad-mcp
 | `generate_office_layout_2d` | Generate a standard office layout in AutoCAD |
 | `plan_kitchen_layout_2d` | Plan a measured commercial kitchen survey layout without drawing |
 | `generate_kitchen_layout_2d` | Generate a measured commercial kitchen survey layout in AutoCAD |
+| `plan_high_end_kitchen_2d` | Plan the canonical 35 ft x 45 ft high-end commercial kitchen |
+| `generate_high_end_kitchen_2d` | Generate the canonical high-end commercial kitchen in the configured CAD app |
+| `export_high_end_kitchen_viewer_spec` | Export the canonical kitchen data for the Three.js viewer |
+| `export_high_end_kitchen_dxf` | Export the canonical kitchen plan straight to a DXF file (no CAD application or license required) |
+| `audit_kitchen_layout_2d` | Audit the canonical kitchen plan for required layers, zones, equipment, and fixtures |
+| `list_entities` | List entities recorded in the current MCP service session |
+| `get_entity_properties` | Return one recorded entity by service-session index |
+| `export_high_end_kitchen_ifc` | Export the canonical kitchen plan to IFC using ifcopenshell |
+| `query_kitchen_ifc` | Query generated kitchen IFC proxy elements by category |
 | `validate_layer_name` | Check layer against Roc4Design standards |
 | `list_standard_layers` | List all standard layers |
 | `insert_block` | Insert standard block (valve, diffuser, etc.) |
@@ -89,6 +105,12 @@ All layers must use a discipline prefix:
 | `GEN_` | General | `GEN_TITLE_BLOCK` |
 
 ## Configuration
+
+Optional BIM/IFC support:
+
+```bash
+pip install -e .[bim]
+```
 
 Edit `config.json` to customize standards and output:
 

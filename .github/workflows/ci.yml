@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    # pywin32 is a hard dependency (COM automation), so this can only run on Windows.
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package with dev + bim extras
+        run: pip install -e ".[dev,bim]"
+
+      - name: Import smoke test (catches NameError/ImportError that pytest alone won't)
+        run: python -c "import roc4design_autocad_mcp.server"
+
+      - name: Run tests
+        run: python -m pytest tests -v
+
+      - name: Compile check
+        run: python -m compileall src/roc4design_autocad_mcp
