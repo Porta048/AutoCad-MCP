@@ -1,0 +1,28 @@
+{
+  "server": {
+    "name": "Roc4Design AutoCAD MCP Server",
+    "version": "1.0.0"
+  },
+  "cad": {
+    "type": "GCAD",
+    "startup_wait_time": 20,
+    "command_delay": 0.5
+  },
+  "standards": {
+    "enabled": true,
+    "standards_path": "./standards",
+    "block_library_path": "./blocks",
+    "enforce_layer_prefixes": true,
+    "allowed_layer_prefixes": [
+      "ROC4T-",
+      "0"
+    ],
+    "default_text_height": 2.5,
+    "default_dim_style": "Roc4Design_Standard"
+  },
+  "output": {
+    "directory": "./output",
+    "default_filename": "drawing.dwg",
+    "export_formats": ["dwg", "pdf", "dwf", "dxf"]
+  }
+}

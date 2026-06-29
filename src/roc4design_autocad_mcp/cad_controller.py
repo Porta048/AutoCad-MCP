@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from autocad_mcp.config import CADConfig
+    from roc4design_autocad_mcp.config import CADConfig
 
 logger = logging.getLogger(__name__)
 
@@ -23,11 +23,19 @@ VALID_LINEWEIGHTS: frozenset[int] = frozenset({
     60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211
 })
 
-# CAD application COM ProgIDs
-CAD_APP_IDS: dict[str, str] = {
-    "AUTOCAD": "AutoCAD.Application",
-    "GCAD": "GCAD.Application",
-    "ZWCAD": "ZWCAD.Application",
+# CAD application COM ProgIDs. GstarCAD installations vary by product/version,
+# so GCAD intentionally tries several registered aliases.
+CAD_APP_IDS: dict[str, tuple[str, ...]] = {
+    "AUTOCAD": ("AutoCAD.Application",),
+    "GCAD": (
+        "Gcad.Application",
+        "Gcad.Application.23",
+        "GStarCAD.Application",
+        "GStarCAD.Application.23",
+        "GcadVba.GcadApplication",
+        "GcadVba.GcadApplication.23",
+    ),
+    "ZWCAD": ("ZWCAD.Application",),
 }
 
 
@@ -79,6 +87,11 @@ def validate_lineweight(value: int) -> int:
         return value
     logger.warning("Invalid lineweight %d, using default 0", value)
     return 0
+
+
+def cad_app_ids_for_type(cad_type: str) -> tuple[str, ...]:
+    """Return candidate COM ProgIDs for a CAD application type."""
+    return CAD_APP_IDS.get(cad_type.upper(), ())
 
 
 class CADController:
@@ -158,26 +171,36 @@ class CADController:
         import win32com.client
 
         cad_type = self.config.type.upper()
-        app_id = CAD_APP_IDS.get(cad_type)
+        app_ids = cad_app_ids_for_type(cad_type)
 
-        if not app_id:
+        if not app_ids:
             logger.error("Unsupported CAD type: %s", cad_type)
             return False
 
         # Try to connect to running instance first
-        try:
-            self.app = win32com.client.GetActiveObject(app_id)
-            logger.info("Connected to running %s instance", cad_type)
-        except Exception:
-            # No running instance, start new one
-            logger.info("Starting new %s instance...", cad_type)
+        start_errors = []
+        for app_id in app_ids:
             try:
-                self.app = win32com.client.Dispatch(app_id)
-                self.app.Visible = True
-                logger.info("Waiting %ds for CAD startup...", self.config.startup_wait_time)
-                time.sleep(self.config.startup_wait_time)
+                self.app = win32com.client.GetActiveObject(app_id)
+                logger.info("Connected to running %s instance via %s", cad_type, app_id)
+                break
             except Exception as e:
-                logger.error("Failed to start %s: %s", cad_type, e)
+                start_errors.append(f"{app_id} active: {e}")
+        else:
+            # No running instance, start new one.
+            logger.info("Starting new %s instance...", cad_type)
+            for app_id in app_ids:
+                try:
+                    self.app = win32com.client.Dispatch(app_id)
+                    self.app.Visible = True
+                    logger.info("Started %s via %s", cad_type, app_id)
+                    logger.info("Waiting %ds for CAD startup...", self.config.startup_wait_time)
+                    time.sleep(self.config.startup_wait_time)
+                    break
+                except Exception as e:
+                    start_errors.append(f"{app_id} dispatch: {e}")
+            else:
+                logger.error("Failed to start %s. Tried ProgIDs: %s", cad_type, "; ".join(start_errors))
                 return False
 
         # Get or create document
