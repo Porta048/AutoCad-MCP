@@ -1,18 +1,36 @@
-# AutoCAD MCP Server <img src="img/claude-logo.png" alt="Claude" width="32">
+<div align="center">
 
-Server MCP per controllare AutoCAD tramite Claude Desktop usando il linguaggio naturale.
+<img src="img/claude-logo.png" alt="Claude" width="64">
 
-<img src="img/schema.png" alt="Schema" width="400">
+# AutoCAD MCP Server
 
-Documentazione in inglese: [readme-eng.md](readme-eng.md)
+**Draw in AutoCAD by typing plain English into Claude Desktop.**
 
-## Requisiti
+</div>
 
-- **Windows** (COM interface)
-- **Python 3.10+**
-- **AutoCAD** / GstarCAD / ZWCAD
+---
 
-## Installazione
+## What it does
+
+You type *"draw a red circle at (100, 100) with radius 50"* in Claude Desktop, and the circle appears in AutoCAD. No scripting, no LISP, no macros.
+
+<div align="center">
+<img src="img/schema.png" alt="Claude Desktop talks to the MCP server, which drives AutoCAD through the COM interface" width="420">
+</div>
+
+Claude Desktop sends your request to this server, which translates it into AutoCAD commands over the Windows COM interface.
+
+## Before you start
+
+You need all three:
+
+- **Windows** — the server talks to AutoCAD through COM, which only exists on Windows
+- **Python 3.10 or newer**
+- **AutoCAD**, GstarCAD, or ZWCAD installed
+
+## Setup
+
+**1. Install the server**
 
 ```bash
 git clone https://github.com/Porta048/autocad-mcp.git
@@ -20,9 +38,9 @@ cd autocad-mcp
 pip install -e .
 ```
 
-## Configurazione Claude Desktop
+**2. Tell Claude Desktop about it**
 
-Aggiungi in `%APPDATA%\Claude\claude_desktop_config.json`:
+Open `%APPDATA%\Claude\claude_desktop_config.json` and add:
 
 ```json
 {
@@ -34,46 +52,88 @@ Aggiungi in `%APPDATA%\Claude\claude_desktop_config.json`:
 }
 ```
 
-## Avvio
+**3. Restart Claude Desktop**
 
-Dopo l'installazione puoi avviare il server con:
+That's it. Claude starts the server automatically — you don't run it yourself.
 
-```bash
-autocad-mcp
-```
+## Using it
 
-## Tools
-
-| Tool | Descrizione |
-|------|-------------|
-| `draw_line` | Linea tra due punti |
-| `draw_circle` | Cerchio (centro + raggio) |
-| `draw_arc` | Arco con angoli |
-| `draw_ellipse` | Ellisse |
-| `draw_rectangle` | Rettangolo |
-| `draw_polyline` | Polilinea |
-| `draw_text` | Testo |
-| `draw_hatch` | Pattern fill |
-| `add_dimension` | Quota |
-| `save_drawing` | Salva DWG |
-| `process_command` | Comando naturale |
-
-## Esempi
+Open AutoCAD, then just talk to Claude:
 
 ```
-Disegna un cerchio rosso a (100, 100) con raggio 50
-Crea un rettangolo da (0, 0) a (200, 100)
-Aggiungi testo "Hello" a (50, 50)
+Draw a red circle at (100, 100) with radius 50
+Create a rectangle from (0, 0) to (200, 100)
+Add text "Hello" at (50, 50)
+Draw a line from (0, 0) to (100, 100)
+Save the drawing to C:/drawings/test.dwg
 ```
 
-## Colori
+If AutoCAD isn't already open, the server launches it and waits about 20 seconds for it to load.
 
-`1` Rosso | `2` Giallo | `3` Verde | `4` Ciano | `5` Blu | `6` Magenta | `7` Bianco
+Commands also work in Italian and Chinese — *"disegna un cerchio rosso"* does the same thing.
 
-## Configurazione CAD
+## What you can draw
 
-In `src/autocad_mcp/config.json` imposta `cad.type`: `AUTOCAD`, `GCAD`, o `ZWCAD`
+| Tool | What it makes |
+|------|---------------|
+| `draw_line` | A line between two points |
+| `draw_circle` | A circle from a center point and radius |
+| `draw_arc` | An arc, with start and end angles |
+| `draw_ellipse` | An ellipse, optionally rotated |
+| `draw_rectangle` | A rectangle from two opposite corners |
+| `draw_polyline` | A connected path through several points |
+| `draw_text` | Text at a position |
+| `draw_hatch` | A pattern fill inside a boundary |
+| `add_dimension` | A dimension annotation |
+| `save_drawing` | Saves to a `.dwg` file |
+| `process_command` | Handles free-form natural language |
 
-## Licenza
+You don't call these by name — Claude picks the right one from what you ask.
+
+## Colors
+
+Name a color in your request and it gets applied:
+
+| | | | | | | |
+|---|---|---|---|---|---|---|
+| `1` Red | `2` Yellow | `3` Green | `4` Cyan | `5` Blue | `6` Magenta | `7` White |
+
+Also available: gray, black, orange, brown, purple, and pink. You can use the number directly if you prefer.
+
+## Coordinates
+
+- Written as `(x, y)` or `(x, y, z)` — z defaults to 0
+- X goes right, Y goes up
+- Angles are in degrees, counter-clockwise from the X axis
+
+## Using a different CAD program
+
+Edit `src/autocad_mcp/config.json` and set `cad.type` to `AUTOCAD`, `GCAD`, or `ZWCAD`:
+
+```json
+{
+  "cad": {
+    "type": "AUTOCAD",
+    "startup_wait_time": 20
+  }
+}
+```
+
+Raise `startup_wait_time` if your CAD program is slow to open.
+
+## If something goes wrong
+
+**Nothing happens when you ask Claude to draw**
+Check that Claude Desktop was restarted after editing the config file.
+
+**"CAD not initialized"**
+Open AutoCAD manually first, then try again.
+
+**The server isn't listed in Claude**
+Confirm `autocad-mcp` runs from your terminal. If the command isn't found, `pip install -e .` didn't finish — run it again and watch for errors.
+
+Errors are logged to `autocad_mcp.log` in the folder the server started from.
+
+## License
 
 MIT
