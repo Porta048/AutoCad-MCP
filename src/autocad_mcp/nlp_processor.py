@@ -219,8 +219,14 @@ class NLPProcessor:
         """Build regex pattern for color matching."""
         # Sort by length (longest first) to match longer names first
         colors = sorted(COLOR_MAP.keys(), key=len, reverse=True)
-        pattern = "|".join(re.escape(c) for c in colors)
-        return re.compile(pattern, re.IGNORECASE)
+        # Latin-script names need word boundaries so "red" doesn't match
+        # "hundred" and "rosa" doesn't match "rosaceo". CJK names have no
+        # word boundaries, so they are matched bare.
+        parts = []
+        for c in colors:
+            escaped = re.escape(c)
+            parts.append(rf"\b{escaped}\b" if c.isascii() else escaped)
+        return re.compile("|".join(parts), re.IGNORECASE)
 
     def extract_color(self, text: str) -> int | None:
         """
@@ -235,7 +241,10 @@ class NLPProcessor:
         match = self._color_pattern.search(text)
         if match:
             color_name = match.group().lower()
-            return COLOR_MAP.get(color_name)
+            color = COLOR_MAP.get(color_name)
+            if color is None:
+                logger.debug("Matched color name '%s' has no COLOR_MAP entry", color_name)
+            return color
         return None
 
     def extract_coordinates(self, text: str) -> list[tuple[float, float]]:
@@ -337,10 +346,7 @@ class NLPProcessor:
 
         # Dispatch to specific parser
         parser_method = getattr(self, f"_parse_{shape}", None)
-        if parser_method:
-            params = parser_method(text)
-        else:
-            params = self._parse_generic(text)
+        params = parser_method(text) if parser_method else self._parse_generic(text)
 
         # Add color if found
         color = self.extract_color(text)
@@ -419,7 +425,6 @@ class NLPProcessor:
     def _parse_arc(self, text: str) -> dict[str, Any]:
         """Parse arc command parameters."""
         coords = self.extract_coordinates(text)
-        numbers = self.extract_numbers(text)
 
         params: dict[str, Any] = {
             "center": coords[0] if coords else (0, 0),
@@ -455,7 +460,6 @@ class NLPProcessor:
     def _parse_ellipse(self, text: str) -> dict[str, Any]:
         """Parse ellipse command parameters."""
         coords = self.extract_coordinates(text)
-        numbers = self.extract_numbers(text)
 
         params: dict[str, Any] = {
             "center": coords[0] if coords else (0, 0),
@@ -482,7 +486,6 @@ class NLPProcessor:
     def _parse_rectangle(self, text: str) -> dict[str, Any]:
         """Parse rectangle command parameters."""
         coords = self.extract_coordinates(text)
-        numbers = self.extract_numbers(text)
 
         if len(coords) >= 2:
             return {

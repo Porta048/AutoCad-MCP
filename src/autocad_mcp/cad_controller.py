@@ -138,6 +138,7 @@ class CADController:
             COM VARIANT array suitable for CAD methods.
         """
         from array import array
+
         import pythoncom
         import win32com.client
 
@@ -461,17 +462,17 @@ class CADController:
         if not self.model_space:
             return {"success": False, "error": "CAD not initialized"}
 
+        if major_axis <= 0:
+            return {"success": False, "error": f"major_axis must be positive, got {major_axis}"}
+
+        if minor_axis < 0:
+            return {"success": False, "error": f"minor_axis must be non-negative, got {minor_axis}"}
+
         try:
             import math
 
             center_3d = _ensure_3d_point(center)
             center_var = self._create_variant_array(list(center_3d))
-
-            if major_axis <= 0:
-                return {"success": False, "error": f"major_axis must be positive, got {major_axis}"}
-            
-            if minor_axis < 0:
-                return {"success": False, "error": f"minor_axis must be non-negative, got {minor_axis}"}
 
             # Calculate major axis endpoint
             rotation_rad = math.radians(rotation)
@@ -480,7 +481,7 @@ class CADController:
             major_axis_var = self._create_variant_array([major_x, major_y, 0.0])
 
             # Ratio of minor to major axis (0-1)
-            ratio = min(1.0, minor_axis / major_axis) if major_axis > 0 else 0.0
+            ratio = min(1.0, minor_axis / major_axis)
 
             ellipse = self.model_space.AddEllipse(center_var, major_axis_var, ratio)
             self._apply_entity_properties(ellipse, layer, color, lineweight)
@@ -553,6 +554,9 @@ class CADController:
                 "type": "polyline",
                 "points": points_3d,
                 "closed": closed,
+                # Keep the COM reference so callers (e.g. draw_hatch) don't have to
+                # re-find the entity by index, which is racy.
+                "entity": polyline,
             }
 
         except Exception as e:
@@ -596,6 +600,8 @@ class CADController:
             result["type"] = "rectangle"
             result["corner1"] = c1
             result["corner2"] = c2
+            # Drop the COM reference: results get JSON-serialized by the server.
+            result.pop("entity", None)
             logger.info("Drew rectangle from %s to %s", c1, c2)
         return result
 
@@ -683,8 +689,7 @@ class CADController:
             if not boundary_result["success"]:
                 return boundary_result
 
-            # Get the polyline reference immediately after creation
-            polyline = self.model_space.Item(self.model_space.Count - 1)
+            polyline = boundary_result["entity"]
 
             # Create hatch
             # PatternType: 0=User-defined (for SOLID), 1=Predefined, 2=Custom
@@ -706,6 +711,7 @@ class CADController:
             self._apply_entity_properties(hatch, layer, color)
             self.refresh_view()
 
+            boundary_result.pop("entity", None)
             logger.info("Drew hatch with pattern '%s' at scale %s", pattern_name, pattern_scale)
             return {
                 "success": True,
@@ -751,12 +757,7 @@ class CADController:
             end_var = self._create_variant_array(list(end_3d))
             text_var = self._create_variant_array(list(text_pos_3d))
 
-            # Calculate rotation angle (0 for horizontal, pi/2 for vertical)
-            import math
-            dx = end_3d[0] - start_3d[0]
-            dy = end_3d[1] - start_3d[1]
-            rotation = math.atan2(dy, dx)
-
+            # AddDimAligned orients itself along start->end, no rotation needed
             dim = self.model_space.AddDimAligned(start_var, end_var, text_var)
             self._apply_entity_properties(dim, layer, color)
             self.refresh_view()
@@ -805,6 +806,10 @@ class CADController:
             logger.error("Failed to save drawing: %s", e)
             return {"success": False, "error": str(e)}
 
-    def __del__(self) -> None:
-        """Cleanup on destruction."""
+    def __enter__(self) -> CADController:
+        """Enter context manager."""
+        return self
+
+    def __exit__(self, *_exc_info: object) -> None:
+        """Close the CAD connection on exit."""
         self.close()

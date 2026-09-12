@@ -11,7 +11,6 @@ import json
 import logging
 import sys
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from mcp.server import Server
@@ -101,7 +100,7 @@ class CADService:
         """Draw a line."""
         if len(start) < 2 or len(end) < 2:
             return {"success": False, "error": "Coordinates must have at least 2 values"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -128,10 +127,10 @@ class CADService:
         """Draw a circle."""
         if len(center) < 2:
             return {"success": False, "error": "Center must have at least 2 coordinates"}
-        
+
         if radius <= 0:
             return {"success": False, "error": "Radius must be positive"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -160,10 +159,10 @@ class CADService:
         """Draw an arc."""
         if len(center) < 2:
             return {"success": False, "error": "Center must have at least 2 coordinates"}
-        
+
         if radius <= 0:
             return {"success": False, "error": "Radius must be positive"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -192,13 +191,13 @@ class CADService:
         """Draw an ellipse."""
         if len(center) < 2:
             return {"success": False, "error": "Center must have at least 2 coordinates"}
-        
+
         if major_axis <= 0:
             return {"success": False, "error": "Major axis must be positive"}
-        
+
         if minor_axis < 0:
             return {"success": False, "error": "Minor axis must be non-negative"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -225,11 +224,11 @@ class CADService:
         """Draw a polyline."""
         if len(points) < 2:
             return {"success": False, "error": "Polyline requires at least 2 points"}
-        
+
         for i, pt in enumerate(points):
             if len(pt) < 2:
                 return {"success": False, "error": f"Point {i} must have at least 2 coordinates"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -257,7 +256,7 @@ class CADService:
         """Draw a rectangle."""
         if len(corner1) < 2 or len(corner2) < 2:
             return {"success": False, "error": "Corners must have at least 2 coordinates"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -285,13 +284,13 @@ class CADService:
         """Draw text."""
         if len(position) < 2:
             return {"success": False, "error": "Position must have at least 2 coordinates"}
-        
+
         if not text:
             return {"success": False, "error": "Text cannot be empty"}
-        
+
         if height <= 0:
             return {"success": False, "error": "Height must be positive"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -318,17 +317,17 @@ class CADService:
         """Draw a hatch pattern."""
         if len(boundary_points) < 3:
             return {"success": False, "error": "Hatch requires at least 3 boundary points"}
-        
+
         for i, pt in enumerate(boundary_points):
             if len(pt) < 2:
                 return {"success": False, "error": f"Point {i} must have at least 2 coordinates"}
-        
+
         if not pattern_name:
             return {"success": False, "error": "Pattern name cannot be empty"}
-        
+
         if pattern_scale <= 0:
             return {"success": False, "error": "Pattern scale must be positive"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -356,7 +355,7 @@ class CADService:
         """Add a linear dimension."""
         if len(start) < 2 or len(end) < 2 or len(text_position) < 2:
             return {"success": False, "error": "All points must have at least 2 coordinates"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
@@ -376,10 +375,10 @@ class CADService:
         """Save the drawing."""
         if not file_path:
             return {"success": False, "error": "File path cannot be empty"}
-        
+
         if not file_path.strip():
             return {"success": False, "error": "File path cannot be whitespace"}
-        
+
         if not self.ensure_initialized():
             return {"success": False, "error": "CAD not initialized"}
 
