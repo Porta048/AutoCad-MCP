@@ -46,7 +46,6 @@ dmypy.json
 
 # Logs
 *.log
-autocad_mcp.log
 
 # Output files
 output/

@@ -70,23 +70,24 @@ Save the drawing to C:/drawings/test.dwg
 
 If AutoCAD isn't already open, the server launches it and waits about 20 seconds for it to load.
 
-Commands also work in Italian and Chinese — *"disegna un cerchio rosso"* does the same thing.
+Any language Claude understands works — *"disegna un cerchio rosso"* does the same thing.
 
 ## What you can draw
 
 | Tool | What it makes |
 |------|---------------|
-| `draw_line` | A line between two points |
-| `draw_circle` | A circle from a center point and radius |
-| `draw_arc` | An arc, with start and end angles |
-| `draw_ellipse` | An ellipse, optionally rotated |
-| `draw_rectangle` | A rectangle from two opposite corners |
-| `draw_polyline` | A connected path through several points |
-| `draw_text` | Text at a position |
-| `draw_hatch` | A pattern fill inside a boundary |
-| `add_dimension` | A dimension annotation |
-| `save_drawing` | Saves to a `.dwg` file |
-| `process_command` | Handles free-form natural language |
+| `autocad_draw_line` | A line between two points |
+| `autocad_draw_circle` | A circle from a center point and radius |
+| `autocad_draw_arc` | An arc, with start and end angles |
+| `autocad_draw_ellipse` | An ellipse, optionally rotated |
+| `autocad_draw_rectangle` | A rectangle from two opposite corners |
+| `autocad_draw_polyline` | A connected path through several points |
+| `autocad_draw_text` | Text at a position |
+| `autocad_draw_hatch` | A pattern fill inside a boundary |
+| `autocad_add_dimension` | A dimension annotation |
+| `autocad_save_drawing` | Saves to a `.dwg` file |
+| `autocad_list_entities` | Lists what's already in the drawing, filterable by type and layer |
+| `autocad_list_layers` | Lists the drawing's layers |
 
 You don't call these by name — Claude picks the right one from what you ask.
 
@@ -132,7 +133,7 @@ Open AutoCAD manually first, then try again.
 **The server isn't listed in Claude**
 Confirm `autocad-mcp` runs from your terminal. If the command isn't found, `pip install -e .` didn't finish — run it again and watch for errors.
 
-Errors are logged to `autocad_mcp.log` in the folder the server started from.
+Errors are logged to Claude Desktop's MCP log: `%APPDATA%\Claude\logs\mcp-server-autocad.log`.
 
 ## License
 

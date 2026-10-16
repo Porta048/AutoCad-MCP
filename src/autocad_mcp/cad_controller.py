@@ -806,6 +806,94 @@ class CADController:
             logger.error("Failed to save drawing: %s", e)
             return {"success": False, "error": str(e)}
 
+    def list_entities(
+        self,
+        offset: int = 0,
+        limit: int = 50,
+        entity_type: str | None = None,
+        layer: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        List model space entities, optionally filtered by type and layer.
+
+        Args:
+            offset: Number of matching entities to skip.
+            limit: Maximum number of entities to return.
+            entity_type: Type without the AcDb prefix, e.g. "Line", "Circle" (case-insensitive).
+            layer: Layer name (case-insensitive).
+
+        Returns:
+            Result dictionary with the page of entities and pagination info.
+        """
+        if not self.model_space:
+            return {"success": False, "error": "CAD not initialized"}
+
+        try:
+            entities = []
+            total = 0
+            # ponytail: one COM round-trip per entity, slow past ~10k entities; use a filtered SelectionSet if it matters
+            for i in range(self.model_space.Count):
+                ent = self.model_space.Item(i)
+                ent_type = ent.ObjectName.removeprefix("AcDb")
+                if entity_type and ent_type.lower() != entity_type.lower():
+                    continue
+                if layer and ent.Layer.lower() != layer.lower():
+                    continue
+                total += 1
+                if total <= offset or len(entities) >= limit:
+                    continue
+                info: dict[str, Any] = {
+                    "handle": ent.Handle,
+                    "type": ent_type,
+                    "layer": ent.Layer,
+                    "color": ent.Color,
+                }
+                try:
+                    min_pt, max_pt = ent.GetBoundingBox()
+                    info["bbox"] = [list(min_pt), list(max_pt)]
+                except Exception:
+                    pass  # some entities (e.g. rays, empty text) have no extents
+                entities.append(info)
+
+            return {
+                "success": True,
+                "total": total,
+                "offset": offset,
+                "count": len(entities),
+                "has_more": offset + len(entities) < total,
+                "entities": entities,
+            }
+
+        except Exception as e:
+            logger.error("Failed to list entities: %s", e)
+            return {"success": False, "error": str(e)}
+
+    def list_layers(self) -> dict[str, Any]:
+        """List the drawing's layers and which one is active."""
+        if not self.doc:
+            return {"success": False, "error": "CAD not initialized"}
+
+        try:
+            layers = self.doc.Layers
+            return {
+                "success": True,
+                "active": self.doc.ActiveLayer.Name,
+                "layers": [
+                    {
+                        "name": lyr.Name,
+                        "color": lyr.Color,
+                        "on": bool(lyr.LayerOn),
+                        "frozen": bool(lyr.Freeze),
+                        "locked": bool(lyr.Lock),
+                    }
+                    for lyr in (layers.Item(i) for i in range(layers.Count))
+                ],
+            }
+
+        except Exception as e:
+            logger.error("Failed to list layers: %s", e)
+            return {"success": False, "error": str(e)}
+
     def __enter__(self) -> CADController:
         """Enter context manager."""
         return self
