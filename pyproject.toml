@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [
-    { name = "AutoCAD MCP Team" }
+    { name = "Alessandro di Martino" }
 ]
 keywords = ["mcp", "autocad", "cad", "claude", "ai"]
 classifiers = [
@@ -39,6 +39,10 @@ dev = [
 
 [project.scripts]
 autocad-mcp = "autocad_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/Porta048/AutoCad-MCP"
+Issues = "https://github.com/Porta048/AutoCad-MCP/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/autocad_mcp"]

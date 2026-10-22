@@ -4,137 +4,97 @@
 
 # AutoCAD MCP Server
 
-**Draw in AutoCAD by typing plain English into Claude Desktop.**
+**Draw in AutoCAD by talking to Claude.**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 
 </div>
 
----
-
-## What it does
-
-You type *"draw a red circle at (100, 100) with radius 50"* in Claude Desktop, and the circle appears in AutoCAD. No scripting, no LISP, no macros.
+An [MCP](https://modelcontextprotocol.io) server that lets Claude Desktop drive AutoCAD (or GstarCAD / ZWCAD) through the Windows COM interface. Type *"draw a red circle at (100, 100) with radius 50"* and it appears in your drawing — no LISP, no macros.
 
 <div align="center">
-<img src="img/schema.png" alt="Claude Desktop talks to the MCP server, which drives AutoCAD through the COM interface" width="420">
+<img src="img/schema.png" alt="Claude Desktop → MCP server → AutoCAD via COM" width="420">
 </div>
 
-Claude Desktop sends your request to this server, which translates it into AutoCAD commands over the Windows COM interface.
+## Requirements
 
-## Before you start
+- Windows (COM is Windows-only)
+- Python 3.10+
+- AutoCAD, GstarCAD or ZWCAD
 
-You need all three:
-
-- **Windows** — the server talks to AutoCAD through COM, which only exists on Windows
-- **Python 3.10 or newer**
-- **AutoCAD**, GstarCAD, or ZWCAD installed
-
-## Setup
-
-**1. Install the server**
+## Install
 
 ```bash
-git clone https://github.com/Porta048/autocad-mcp.git
-cd autocad-mcp
+git clone https://github.com/Porta048/AutoCad-MCP.git
+cd AutoCad-MCP
 pip install -e .
 ```
 
-**2. Tell Claude Desktop about it**
-
-Open `%APPDATA%\Claude\claude_desktop_config.json` and add:
+Add the server to `%APPDATA%\Claude\claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
-    "autocad": {
-      "command": "autocad-mcp"
-    }
+    "autocad": { "command": "autocad-mcp" }
   }
 }
 ```
 
-**3. Restart Claude Desktop**
+Restart Claude Desktop. It starts the server for you; if AutoCAD isn't open, the server launches it.
 
-That's it. Claude starts the server automatically — you don't run it yourself.
+## Usage
 
-## Using it
-
-Open AutoCAD, then just talk to Claude:
+Just ask, in any language:
 
 ```
 Draw a red circle at (100, 100) with radius 50
 Create a rectangle from (0, 0) to (200, 100)
 Add text "Hello" at (50, 50)
-Draw a line from (0, 0) to (100, 100)
+List all circles on layer 0
 Save the drawing to C:/drawings/test.dwg
 ```
 
-If AutoCAD isn't already open, the server launches it and waits about 20 seconds for it to load.
+Coordinates are `(x, y)` or `(x, y, z)`; angles are in degrees, counter-clockwise from X. Name a color and Claude maps it to the AutoCAD Color Index (1 red, 2 yellow, 3 green, 4 cyan, 5 blue, 6 magenta, 7 white).
 
-Any language Claude understands works — *"disegna un cerchio rosso"* does the same thing.
+### Tools
 
-## What you can draw
+| Draw | Read & save |
+|------|-------------|
+| `autocad_draw_line`, `autocad_draw_circle`, `autocad_draw_arc`, `autocad_draw_ellipse` | `autocad_list_entities` |
+| `autocad_draw_rectangle`, `autocad_draw_polyline`, `autocad_draw_text` | `autocad_list_layers` |
+| `autocad_draw_hatch`, `autocad_add_dimension` | `autocad_save_drawing` |
 
-| Tool | What it makes |
-|------|---------------|
-| `autocad_draw_line` | A line between two points |
-| `autocad_draw_circle` | A circle from a center point and radius |
-| `autocad_draw_arc` | An arc, with start and end angles |
-| `autocad_draw_ellipse` | An ellipse, optionally rotated |
-| `autocad_draw_rectangle` | A rectangle from two opposite corners |
-| `autocad_draw_polyline` | A connected path through several points |
-| `autocad_draw_text` | Text at a position |
-| `autocad_draw_hatch` | A pattern fill inside a boundary |
-| `autocad_add_dimension` | A dimension annotation |
-| `autocad_save_drawing` | Saves to a `.dwg` file |
-| `autocad_list_entities` | Lists what's already in the drawing, filterable by type and layer |
-| `autocad_list_layers` | Lists the drawing's layers |
+## Configuration
 
-You don't call these by name — Claude picks the right one from what you ask.
-
-## Colors
-
-Name a color in your request and it gets applied:
-
-| | | | | | | |
-|---|---|---|---|---|---|---|
-| `1` Red | `2` Yellow | `3` Green | `4` Cyan | `5` Blue | `6` Magenta | `7` White |
-
-Also available: gray, black, orange, brown, purple, and pink. You can use the number directly if you prefer.
-
-## Coordinates
-
-- Written as `(x, y)` or `(x, y, z)` — z defaults to 0
-- X goes right, Y goes up
-- Angles are in degrees, counter-clockwise from the X axis
-
-## Using a different CAD program
-
-Edit `src/autocad_mcp/config.json` and set `cad.type` to `AUTOCAD`, `GCAD`, or `ZWCAD`:
+Edit `src/autocad_mcp/config.json`:
 
 ```json
 {
-  "cad": {
-    "type": "AUTOCAD",
-    "startup_wait_time": 20
-  }
+  "cad": { "type": "AUTOCAD", "startup_wait_time": 20 }
 }
 ```
 
-Raise `startup_wait_time` if your CAD program is slow to open.
+`type` can be `AUTOCAD`, `GCAD` or `ZWCAD`. Raise `startup_wait_time` if your CAD is slow to start.
 
-## If something goes wrong
+## Troubleshooting
 
-**Nothing happens when you ask Claude to draw**
-Check that Claude Desktop was restarted after editing the config file.
+- **Server not listed in Claude** — check that `autocad-mcp` runs from a terminal, then restart Claude Desktop.
+- **"CAD not initialized"** — open AutoCAD manually and retry.
+- **Logs** — `%APPDATA%\Claude\logs\mcp-server-autocad.log`.
 
-**"CAD not initialized"**
-Open AutoCAD manually first, then try again.
+## Contributing
 
-**The server isn't listed in Claude**
-Confirm `autocad-mcp` runs from your terminal. If the command isn't found, `pip install -e .` didn't finish — run it again and watch for errors.
+Issues and pull requests are welcome. For development:
 
-Errors are logged to Claude Desktop's MCP log: `%APPDATA%\Claude\logs\mcp-server-autocad.log`.
+```bash
+pip install -e ".[dev]"
+ruff check src && mypy src
+```
 
 ## License
 
-MIT
+[MIT](LICENSE) © Alessandro di Martino
+
+*AutoCAD is a trademark of Autodesk, Inc. This project is not affiliated with or endorsed by Autodesk.*
